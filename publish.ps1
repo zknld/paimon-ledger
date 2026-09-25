@@ -212,16 +212,9 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (-not $Force) {
-    $dockerTags = @($version)
-    if (-not $isDevVersion) {
-        $dockerTags += $channelTag
-    }
-
-    foreach ($dockerTag in $dockerTags) {
-        $imageReference = "${baseImage}:$dockerTag"
-        if (Test-RemoteDockerImage $imageReference) {
-            throw "Docker image tag already exists: $imageReference. Use -Force to replace it."
-        }
+    $versionImageReference = "${baseImage}:$version"
+    if (Test-RemoteDockerImage $versionImageReference) {
+        throw "Docker image tag already exists: $versionImageReference. Use -Force to replace it."
     }
 }
 
