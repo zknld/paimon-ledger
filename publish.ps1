@@ -82,31 +82,38 @@ function Invoke-ForgejoApi {
             $details = ""
             $statusCode = $null
 
-            $props = @($response | Get-Member -MemberType Property | Select-Object -ExpandProperty Name)
-            if ($props -contains "StatusCode") {
-                $statusCode = [int]$response.StatusCode
+            $statusCodeProperty = $response.PSObject.Properties["StatusCode"]
+            if ($null -ne $statusCodeProperty -and $null -ne $statusCodeProperty.Value) {
+                $statusCode = [int]$statusCodeProperty.Value
             }
 
-            if ($response | Get-Member -Name "Content" -MemberType Property -ErrorAction SilentlyContinue) {
-                if ($response.Content) {
+            $contentProperty = $response.PSObject.Properties["Content"]
+            if ($null -ne $contentProperty -and $null -ne $contentProperty.Value) {
+                $content = $contentProperty.Value
+                if ($content.PSObject.Methods["ReadAsStringAsync"]) {
                     try {
-                        $details = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+                        $details = $content.ReadAsStringAsync().GetAwaiter().GetResult()
                     }
                     catch {
                         $details = ""
                     }
+                } elseif ($content -is [string]) {
+                    $details = $content
                 }
             }
 
             if ([string]::IsNullOrWhiteSpace($details)) {
-                $stream = $response.GetResponseStream()
-                if ($null -ne $stream) {
-                    $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::UTF8)
-                    try {
-                        $details = $reader.ReadToEnd()
-                    }
-                    finally {
-                        $reader.Dispose()
+                $getResponseStreamMethod = $response.GetType().GetMethod("GetResponseStream")
+                if ($null -ne $getResponseStreamMethod) {
+                    $stream = $response.GetResponseStream()
+                    if ($null -ne $stream) {
+                        $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::UTF8)
+                        try {
+                            $details = $reader.ReadToEnd()
+                        }
+                        finally {
+                            $reader.Dispose()
+                        }
                     }
                 }
             }
