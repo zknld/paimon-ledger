@@ -1,0 +1,66 @@
+Paimon's Ledger Non-Commercial Share-Alike License (PL-NC-SA) 1.0
+
+Copyright (c) 2026 Sparkle
+
+This is a custom source-available license. It is not an OSI-approved Open
+Source license.
+
+1. Definitions
+
+"Project" means the original Paimon's Ledger software and its accompanying
+materials that the copyright holder has made available under this License.
+It does not include third-party software or materials, which remain subject to
+their own licenses.
+
+"Modified Project" means the Project or a portion of it that has been changed,
+adapted, or incorporated into a derivative work.
+
+"Non-Commercial Purpose" means a purpose that is not intended for or directed
+toward commercial advantage or monetary compensation. Selling access or copies,
+charging for hosting or support, advertising, sponsorship, subscriptions, or
+including the Project in a paid product or service are commercial uses and are
+not permitted.
+
+2. Permissions
+
+Subject to this License, you may use, study, copy, modify, and redistribute the
+Project or a Modified Project, without charge, solely for Non-Commercial
+Purposes and subject to the conditions in Section 3.
+
+3. Conditions for redistribution, sharing, or hosting
+
+If you distribute, publish, or make the Project or a Modified Project available
+to other people, including through a network service, you must:
+
+- make the complete corresponding source code of the Project or Modified
+  Project publicly available, free of charge;
+- make that source code available under this License, without additional
+  restrictions;
+- retain this License and all copyright, attribution, and other notices; and
+- clearly credit Paimon's Ledger as the original project and include a link to
+  its original public source repository, when available.
+
+You may keep modifications private only while you do not distribute them,
+publish them, or make them available to other people through a service.
+
+4. Patent restriction
+
+To the maximum extent permitted by applicable law, you must not apply for,
+obtain, assert, or enforce a patent claim that covers the Project or a Modified
+Project, or use such a claim to restrict the Project's author or its users.
+This restriction is a condition of the permissions granted by this License.
+No other patent license is granted.
+
+5. Termination
+
+Your permissions under this License terminate automatically if you fail to
+comply with its conditions. They may be reinstated if the copyright holder
+agrees in writing or applicable law provides otherwise.
+
+6. Disclaimer
+
+THE PROJECT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. TO THE MAXIMUM EXTENT PERMITTED
+BY LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY ARISING FROM THE PROJECT OR ITS USE.
