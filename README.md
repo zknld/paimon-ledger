@@ -40,7 +40,7 @@ Your data belongs to the installation you are using. In **Settings**, you can ex
 
 ## Docker Compose
 
-The project includes a [Docker Compose configuration](docker-compose.yaml) for running Paimon's Ledger. It uses the published `stable` image, makes the app available on port `3000`, and stores its data in the local `./data` directory. Before starting the app, replace the example `APP_PASSWORD` value in the Compose file with a secure password.
+The project includes a [Docker Compose configuration](docker-compose.yaml) for running Paimon's Ledger. It uses the published `stable` image, makes the app available on port `3000`, and stores its data in the local `./data` directory. The container prepares the directory permissions automatically. Before starting the app, replace the example `APP_PASSWORD` value in the Compose file with a secure password.
 
 For release history, see the [changelog](CHANGELOG.md) and the [1.0.0A release notes](.changelog/1.0.0A.md).
 
@@ -51,4 +51,3 @@ Paimon's Ledger is distributed under the [Paimon's Ledger Non-Commercial Share-A
 ## Disclaimer
 
 Paimon's Ledger is an independent project and is not affiliated with or endorsed by HoYoverse. Genshin Impact and related names belong to their respective owners. Projections are for guidance only.
-
