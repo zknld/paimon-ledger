@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 export const SESSION_TTL_SECONDS = 60 * 60 * 12
-export const MIN_APP_PASSWORD_LENGTH = 16
 export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-paimons-ledger-session'
   : 'paimons-ledger-session'
@@ -37,8 +36,7 @@ function passwordVersion() {
 
 export function getConfiguredAppPassword() {
   const password = process.env.APP_PASSWORD
-  const minimumLength = process.env.NODE_ENV === 'development' ? 1 : MIN_APP_PASSWORD_LENGTH
-  return password && password.length >= minimumLength ? password : null
+  return password || null
 }
 
 function sign(payload: string) {

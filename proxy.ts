@@ -26,7 +26,7 @@ export function proxy(request: NextRequest) {
   }
 
   if (!getConfiguredAppPassword()) {
-    return new NextResponse('Authentication is not configured. Set APP_PASSWORD to at least 16 characters.', { status: 503 })
+    return new NextResponse('Authentication is not configured. Set a non-empty APP_PASSWORD value.', { status: 503 })
   }
 
   const session = request.cookies.get(SESSION_COOKIE_NAME)?.value

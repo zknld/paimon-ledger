@@ -1,5 +1,3 @@
-name: paimons-ledger
-
 services:
   app:
     image: git.sparklebox.net/sparkle/paimon-ledger:stable
