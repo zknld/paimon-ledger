@@ -1,0 +1,154 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import Image from 'next/image'
+import { WishAmount } from '@/components/wish-amount'
+import {
+  ExternalLink,
+  Flag,
+  LayoutDashboard,
+  ListChecks,
+  Settings,
+} from 'lucide-react'
+
+type SidebarView = 'dashboard' | 'logs' | 'goals' | 'settings'
+
+type Goal = {
+  id: number
+  name: string
+  targetWishes: number
+  targetVersion: string | null
+  status: 'active' | 'archived' | 'completed'
+}
+
+type Log = {
+  goalId: number
+  primos: number
+  wishes: number
+}
+
+export const SIDEBAR_DATA_CHANGED_EVENT = 'paimons-ledger:sidebar-data-changed'
+
+export function notifySidebarDataChanged() {
+  window.dispatchEvent(new Event(SIDEBAR_DATA_CHANGED_EVENT))
+}
+
+type SidebarProps = {
+  activeView: SidebarView
+}
+
+export function Sidebar({ activeView }: SidebarProps) {
+  const [sidebarData, setSidebarData] = useState<{ goals: Goal[]; logs: Log[]; loaded: boolean }>({ goals: [], logs: [], loaded: false })
+  const [appVersion, setAppVersion] = useState('dev')
+
+  useEffect(() => {
+    let isMounted = true
+    let requestId = 0
+
+    async function loadSidebarData() {
+      const currentRequestId = ++requestId
+      try {
+        const [goalsResponse, logsResponse] = await Promise.all([fetch('/api/goals'), fetch('/api/logs')])
+        if (!goalsResponse.ok || !logsResponse.ok) throw new Error('Could not load sidebar data.')
+        const [goals, logs] = await Promise.all([goalsResponse.json(), logsResponse.json()]) as [Goal[], Log[]]
+        if (isMounted && currentRequestId === requestId) setSidebarData({ goals, logs, loaded: true })
+      } catch {
+        if (isMounted && currentRequestId === requestId) setSidebarData((current) => ({ ...current, loaded: true }))
+      }
+    }
+
+    async function loadAppVersion() {
+      try {
+        const response = await fetch('/api/app-version')
+        if (!response.ok) return
+        const { version } = await response.json() as { version: string }
+        if (isMounted && version) setAppVersion(version)
+      } catch {
+        // Keep the local development fallback when version metadata is unavailable.
+      }
+    }
+
+    loadSidebarData()
+    loadAppVersion()
+    window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadSidebarData)
+    return () => {
+      isMounted = false
+      window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadSidebarData)
+    }
+  }, [])
+
+  const activeGoal = sidebarData.goals.find((goal) => goal.status === 'active') ?? sidebarData.goals[0]
+  const currentLog = activeGoal ? sidebarData.logs.find((log) => log.goalId === activeGoal.id) : undefined
+  const availableWishes = Math.floor((currentLog?.primos ?? 0) / 160) + (currentLog?.wishes ?? 0)
+  const goalProgress = activeGoal ? Math.min(100, Math.round((availableWishes / activeGoal.targetWishes) * 100)) : 0
+
+  return (
+    <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 self-start overflow-y-auto border-r border-border/70 bg-sidebar px-5 py-7 lg:flex lg:flex-col">
+      <div className="flex items-center gap-2 px-2">
+        <Image src="/favicon.svg" alt="" aria-hidden="true" width={42} height={42} className="size-[42px] shrink-0 object-contain" />
+        <div className="min-w-0">
+          <p className="whitespace-nowrap font-display text-lg font-semibold leading-none tracking-tight">
+            Paimon's <span className="text-accent">Ledger</span>
+          </p>
+          <p className="mt-2 whitespace-nowrap text-[10px] uppercase leading-relaxed tracking-[0.18em] text-muted-foreground">Wish savings planner</p>
+        </div>
+      </div>
+
+      <nav className="mt-14 flex flex-col gap-3" aria-label="Main navigation">
+        <SidebarLink href="/dashboard" active={activeView === 'dashboard'} icon={LayoutDashboard}>
+          Dashboard
+        </SidebarLink>
+        <SidebarLink href="/logs" active={activeView === 'logs'} icon={ListChecks} count={sidebarData.logs.length}>
+          Logbook
+        </SidebarLink>
+        <SidebarLink href="/goals" active={activeView === 'goals'} icon={Flag}>
+          Goals
+        </SidebarLink>
+      </nav>
+
+      <div className="mt-auto rounded-2xl border border-border bg-card p-5">
+        <div className="mb-4 flex items-center gap-2 text-sm font-medium">
+          <Flag className="size-4 text-accent" />
+          Current goal
+        </div>
+        {activeGoal ? <><p className="truncate text-base font-semibold">{activeGoal.name}</p><p className="mt-1 text-sm text-muted-foreground"><WishAmount value={activeGoal.targetWishes} iconClassName="size-4" gapClassName="gap-1" />{activeGoal.targetVersion ? ` · ${activeGoal.targetVersion}` : ''}</p><div className="mt-5 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${goalProgress}%` }} /></div><p className="mt-2 text-xs text-muted-foreground">{goalProgress}% complete</p></> : <p className="text-sm leading-relaxed text-muted-foreground">{sidebarData.loaded ? 'You have not created a goal yet.' : 'Loading your goal...'}</p>}
+      </div>
+
+      <div className="mt-6 border-t border-border/70 px-4 pt-4 text-xs text-muted-foreground">
+        <div className="flex h-8 items-center justify-between">
+          <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noreferrer" className="flex h-full min-w-0 flex-1 items-center transition-colors hover:text-foreground">
+            Version {appVersion}
+          </a>
+          <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noreferrer" aria-label="Open repository" title="Open repository" className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
+            <ExternalLink className="size-3.5" />
+          </a>
+        </div>
+        <div className="mt-1.5 flex h-8 items-center justify-between">
+          <p>By <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noreferrer" className="transition-colors hover:text-foreground">sparkle</a></p>
+          <Link href="/settings" aria-label="Settings" title="Settings" aria-current={activeView === 'settings' ? 'page' : undefined} className={`grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground ${activeView === 'settings' ? 'bg-card text-foreground' : ''}`}>
+            <Settings className="size-3.5" />
+          </Link>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+type SidebarLinkProps = {
+  href: string
+  active: boolean
+  icon: typeof LayoutDashboard
+  count?: number
+  children: React.ReactNode
+}
+
+function SidebarLink({ href, active, icon: Icon, count, children }: SidebarLinkProps) {
+  return (
+    <Link href={href} aria-current={active ? 'page' : undefined} className={`nav-item ${active ? 'nav-item-active' : ''}`}>
+      <Icon className="size-5" />
+      {children}
+      {count !== undefined ? <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">{count}</span> : null}
+    </Link>
+  )
+}
