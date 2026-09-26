@@ -32,8 +32,10 @@ export const gameVersions: GameVersion[] = [
   { id: '7.6-2', version: '7.6', phase: 2, startsOn: '2027-05-12', endsOn: '2027-06-02' },
   { id: '7.7-1', version: '7.7', phase: 1, startsOn: '2027-06-02', endsOn: '2027-06-23' },
   { id: '7.7-2', version: '7.7', phase: 2, startsOn: '2027-06-23', endsOn: '2027-07-14' },
-  { id: '8.0-1', version: '8.0', phase: 1, startsOn: '2027-07-14', endsOn: '2027-08-04' },
-]
+  { id: '7.8-1', version: '7.8', phase: 1, startsOn: '2027-07-14', endsOn: '2027-08-04' },
+  { id: '7.8-2', version: '7.8', phase: 2, startsOn: '2027-08-04', endsOn: '2027-08-25' },
+  { id: '8.0-1', version: '8.0', phase: 1, startsOn: '2027-08-25', endsOn: '2027-09-15' },
+];
 
 function getEuDate(value: Date) {
   const parts = new Intl.DateTimeFormat('en-CA', {
