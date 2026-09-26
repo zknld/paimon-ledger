@@ -169,6 +169,28 @@ test('saves settings-only payloads without deleting existing goals', () => {
   }
 })
 
+test('accepts a known 50:50 rate without requiring consistent optional counts', () => {
+  const database = createDatabase()
+
+  try {
+    assert.equal(importBackup(database, {
+      settings: {
+        profileSource: 'manual',
+        characterStats: { win50Wins: 3, win50Attempts: 2, win50Percent: 54.25 },
+      },
+      goals: [],
+    }), 0)
+    const restored = database.prepare('SELECT character_stats FROM user_settings').get() as { character_stats: string } | undefined
+    assert.deepEqual(JSON.parse(restored?.character_stats ?? '{}'), {
+      win50Wins: 3,
+      win50Attempts: 2,
+      win50Percent: 54.25,
+    })
+  } finally {
+    database.close()
+  }
+})
+
 test('imports version-one backups that predate the new account-state fields', () => {
   const database = createDatabase()
   const oldBackup = {

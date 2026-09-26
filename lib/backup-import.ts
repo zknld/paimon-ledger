@@ -106,8 +106,7 @@ function isValidUserStatsConfig(value: unknown): value is UserStatsConfig {
     (value.totalPulls === undefined || (Number.isInteger(value.totalPulls) && Number(value.totalPulls) >= 0)) &&
     (value.win50Pulls === undefined || Number.isInteger(value.win50Pulls)) &&
     (value.pityAverage === undefined || (typeof value.pityAverage === 'number' && value.pityAverage > 0 && value.pityAverage <= 89)) &&
-    (value.win50Percent === undefined || (typeof value.win50Percent === 'number' && value.win50Percent >= 0 && value.win50Percent <= 100)) &&
-    (value.win50Wins === undefined || value.win50Attempts === undefined || Number(value.win50Wins) <= Number(value.win50Attempts))
+    (value.win50Percent === undefined || (typeof value.win50Percent === 'number' && value.win50Percent >= 0 && value.win50Percent <= 100))
 }
 
 function isValidLifetimeStats(value: unknown): value is NonNullable<UserProfileSettings['lifetime']> {

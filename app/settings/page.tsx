@@ -71,12 +71,6 @@ export default function SettingsPage() {
     setStatus('')
 
     try {
-      for (const stats of [settings.characterStats, settings.weaponStats]) {
-        if (stats.win50Attempts !== undefined && (stats.win50Wins ?? 0) > stats.win50Attempts) {
-          throw new Error('50:50 wins cannot exceed the total number of 50:50 attempts.')
-        }
-      }
-
       const backup = {
         format: 'primometa.backup',
         version: 2,
@@ -190,7 +184,7 @@ export default function SettingsPage() {
                 <div className="w-full">
                   <p className="eyebrow">My data</p>
                   <h2 className="mt-2 font-display text-2xl font-semibold">Use values from paimon.moe</h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Add your history from paimon.moe to personalize the character forecast. The average model is used automatically until you enter a pity average or 50:50 results.</p>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Enter your 50:50 win percentage and/or average pity to personalize the character forecast. Total 5★ and win counts alone are for reference and do not change the forecast.</p>
                   <form onSubmit={saveProfileSettings} className="mt-5 space-y-5">
                     <div className="grid gap-4 md:grid-cols-2">
                       <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4">
