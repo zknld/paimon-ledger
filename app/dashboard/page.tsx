@@ -18,8 +18,9 @@ import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
-import { currentVersion, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow } from '@/lib/versions'
+import { currentVersion, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, type TargetVersionTiming } from '@/lib/versions'
 import { calculateAverageDailyWishChange, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost } from '@/lib/calculations'
+import { getWin50Percent, hasPersonalGachaStats, type UserProfileSettings } from '@/lib/user-profile'
 
 type Goal = {
   id: number
@@ -65,6 +66,7 @@ export default function Page() {
   const [goals, setGoals] = useState<Goal[]>([])
   const [activeGoal, setActiveGoal] = useState<Goal | null>(null)
   const [logs, setLogs] = useState<Log[]>([])
+  const [userProfile, setUserProfile] = useState<UserProfileSettings | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [showLogForm, setShowLogForm] = useState(false)
@@ -78,6 +80,12 @@ export default function Page() {
   const [lightracePity, setLightracePity] = useState('0')
   const [lightraceFatePoints, setLightraceFatePoints] = useState('0')
   const [logDate, setLogDate] = useState(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
+
+  useEffect(() => {
+    fetchJson<UserProfileSettings>('/api/profile')
+      .then(setUserProfile)
+      .catch(() => setUserProfile(null))
+  }, [])
 
   useEffect(() => {
     fetchJson<Goal[]>('/api/goals')
@@ -102,6 +110,7 @@ export default function Page() {
   const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceGuaranteed: false, weaponPity: 0, fatePoints: 0, lightracePity: 0, lightraceFatePoints: 0 }
   const todayLabel = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(new Date())
   const available = Math.floor(current.primos / 160) + current.wishes
+  const usesPersonalCharacterStats = userProfile ? hasPersonalGachaStats(userProfile.characterStats) : false
   const projection = calculateGachaProjection({
     primogems: current.primos,
     directWishes: current.wishes,
@@ -109,6 +118,12 @@ export default function Page() {
     characterGuaranteed: current.guaranteed,
     capturingRadianceGuaranteed: current.capturingRadianceGuaranteed,
     targetCharacterCopies: activeGoal?.targetCharacterCopies ?? 0,
+    characterProfile: userProfile && usesPersonalCharacterStats
+      ? {
+          pityAverage: userProfile.characterStats.pityAverage,
+          win50Percent: getWin50Percent(userProfile.characterStats),
+        }
+      : undefined,
   })
   const progress = activeGoal ? Math.min(100, Math.round((available / activeGoal.targetWishes) * 100)) : 0
   const versionSchedule = getVersionSchedule()
@@ -372,15 +387,10 @@ export default function Page() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between border-t border-border/60 pt-4 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-accent" /> Current wish balance
-                </span>
-                <span>Goal Target: <strong className="text-foreground">{activeGoal.targetWishes}</strong></span>
-              </div>
+              {activeGoal.targetVersion && <TargetVersionCountdown targetVersion={activeGoal.targetVersion} />}
             </section>
 
-            <ProjectionCard projection={projection} />
+            <ProjectionCard projection={projection} usesPersonalProfile={usesPersonalCharacterStats} />
           </div>
 
           {/* Optional Weapon / Lightrace Cards */}
@@ -593,7 +603,49 @@ function MetricCard({
   )
 }
 
-function ProjectionCard({ projection }: { projection: ReturnType<typeof calculateGachaProjection> }) {
+function TargetVersionCountdown({ targetVersion }: { targetVersion: string }) {
+  const [timing, setTiming] = useState<TargetVersionTiming | null>(() => getTargetVersionTiming(targetVersion))
+
+  useEffect(() => {
+    const refreshTiming = () => setTiming(getTargetVersionTiming(targetVersion))
+    refreshTiming()
+    const interval = window.setInterval(refreshTiming, 60_000)
+    return () => window.clearInterval(interval)
+  }, [targetVersion])
+
+  const countdownLabel = !timing
+    ? 'Schedule unavailable'
+    : timing.status === 'upcoming'
+      ? `${timing.daysRemaining} day${timing.daysRemaining === 1 ? '' : 's'} remaining`
+      : timing.status === 'current'
+        ? 'Version is live'
+        : 'Version has ended'
+  const detail = timing?.status === 'upcoming'
+    ? `Starts ${formatVersionDate(timing.startsOn)}`
+    : timing?.status === 'current'
+      ? 'Your target version is underway'
+      : timing?.status === 'past'
+        ? 'Choose a future target version to see a countdown'
+        : 'No release date is available for this custom version'
+
+  return (
+    <div className="mt-6 flex items-center justify-between gap-3 border-t border-border/60 pt-4" aria-label={`Countdown to target version ${targetVersion}`}>
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-amber-400/20 bg-amber-400/10 text-amber-300">
+          <CalendarDays className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="eyebrow">Target version</p>
+          <p className="mt-1 truncate text-sm font-semibold text-foreground">Version {targetVersion}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>
+        </div>
+      </div>
+      <p className="shrink-0 text-right font-display text-lg font-bold text-accent sm:text-xl">{countdownLabel}</p>
+    </div>
+  )
+}
+
+function ProjectionCard({ projection, usesPersonalProfile }: { projection: ReturnType<typeof calculateGachaProjection>; usesPersonalProfile: boolean }) {
   const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(
     projection.characterTargetProbability
   )
@@ -632,7 +684,7 @@ function ProjectionCard({ projection }: { projection: ReturnType<typeof calculat
       </div>
 
       <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground border-t border-border/50 pt-3">
-        Statistical projection based on simulation models taking current pity, guaranteed status, and target copy count into account.
+        {usesPersonalProfile ? 'Uses your historical pity average and 50:50 win rate as a personal estimate; your in-game odds are unchanged.' : 'Uses the default average model.'} The forecast is not a guarantee.
       </p>
     </section>
   )

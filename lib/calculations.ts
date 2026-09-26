@@ -5,6 +5,10 @@ export type GachaProjectionInput = {
   characterGuaranteed?: boolean
   capturingRadianceGuaranteed?: boolean
   targetCharacterCopies?: number
+  characterProfile?: {
+    pityAverage?: number
+    win50Percent?: number
+  }
 }
 
 export const CHARACTER_FEATURED_RATE = 0.55
@@ -21,14 +25,18 @@ export function getCharacterCopiesRequired(targetConstellations: number, current
   return Math.max(0, target - current)
 }
 
-export function getCharacterFiveStarProbability(pullsSinceFiveStar: number) {
+function getCharacterFiveStarProbabilityWithSoftPityStart(pullsSinceFiveStar: number, softPityStart: number, softPityIncrement: number) {
   const nextPull = Math.max(1, Math.trunc(pullsSinceFiveStar) + 1)
-  if (nextPull <= CHARACTER_SOFT_PITY_START - 1) return 0.006
+  if (nextPull <= softPityStart - 1) return 0.006
   if (nextPull >= CHARACTER_HARD_PITY) return 1
-  return Math.min(1, 0.006 + CHARACTER_SOFT_PITY_INCREMENT * (nextPull - (CHARACTER_SOFT_PITY_START - 1)))
+  return Math.min(1, 0.006 + softPityIncrement * (nextPull - (softPityStart - 1)))
 }
 
-function getCharacterFiveStarPullDistribution(pity: number) {
+export function getCharacterFiveStarProbability(pullsSinceFiveStar: number, softPityIncrement = CHARACTER_SOFT_PITY_INCREMENT) {
+  return getCharacterFiveStarProbabilityWithSoftPityStart(pullsSinceFiveStar, CHARACTER_SOFT_PITY_START, softPityIncrement)
+}
+
+function getCharacterFiveStarPullDistribution(pity: number, softPityStart = CHARACTER_SOFT_PITY_START) {
   const boundedPity = Math.max(0, Math.min(CHARACTER_HARD_PITY - 1, Math.trunc(pity)))
   const remainingPulls = CHARACTER_HARD_PITY - boundedPity
   const distribution = Array.from({ length: remainingPulls + 1 }, () => 0)
@@ -36,7 +44,7 @@ function getCharacterFiveStarPullDistribution(pity: number) {
 
   for (let pulls = 1; pulls <= remainingPulls; pulls += 1) {
     const priorPity = boundedPity + pulls - 1
-    const probability = getCharacterFiveStarProbability(priorPity)
+    const probability = getCharacterFiveStarProbabilityWithSoftPityStart(priorPity, softPityStart, CHARACTER_SOFT_PITY_INCREMENT)
     distribution[pulls] = survival * probability
     survival *= 1 - probability
   }
@@ -61,15 +69,37 @@ function addScaled(target: number[], source: number[], scale: number) {
   }
 }
 
-function getPromotionalCopyDistribution(pity: number, guaranteed: boolean, featuredRate = CHARACTER_FEATURED_RATE) {
-  const firstFiveStar = getCharacterFiveStarPullDistribution(pity)
+function getPromotionalCopyDistribution(pity: number, guaranteed: boolean, featuredRate = CHARACTER_FEATURED_RATE, softPityStart = CHARACTER_SOFT_PITY_START) {
+  const firstFiveStar = getCharacterFiveStarPullDistribution(pity, softPityStart)
   if (guaranteed) return firstFiveStar
 
-  const afterLosing = convolve(firstFiveStar, getCharacterFiveStarPullDistribution(0))
+  const afterLosing = convolve(firstFiveStar, getCharacterFiveStarPullDistribution(0, softPityStart))
   const distribution = Array.from({ length: afterLosing.length }, () => 0)
   addScaled(distribution, firstFiveStar, featuredRate)
   addScaled(distribution, afterLosing, 1 - featuredRate)
   return distribution
+}
+
+function getSoftPityStartForAverage(targetAverage: number | undefined) {
+  if (targetAverage === undefined || !Number.isFinite(targetAverage) || targetAverage <= 0) return CHARACTER_SOFT_PITY_START
+
+  const boundedTarget = Math.max(1, Math.min(CHARACTER_HARD_PITY, targetAverage))
+  const minimumStart = 1
+  const maximumStart = CHARACTER_HARD_PITY
+  const minimumAverage = expectedPulls(getCharacterFiveStarPullDistribution(0, minimumStart))
+  const maximumAverage = expectedPulls(getCharacterFiveStarPullDistribution(0, maximumStart))
+  if (boundedTarget >= maximumAverage) return maximumStart
+  if (boundedTarget <= minimumAverage) return minimumStart
+
+  let low = minimumStart
+  let high = maximumStart
+  for (let iteration = 0; iteration < 40; iteration += 1) {
+    const midpoint = (low + high) / 2
+    const average = expectedPulls(getCharacterFiveStarPullDistribution(0, midpoint))
+    if (average < boundedTarget) low = midpoint
+    else high = midpoint
+  }
+  return (low + high) / 2
 }
 
 function expectedPulls(distribution: number[]) {
@@ -123,8 +153,12 @@ export function calculateGachaProjection(input: GachaProjectionInput = {}) {
   const availableWishes = Math.floor(primogems / 160) + directWishes
   const characterCopies = Math.max(0, input.targetCharacterCopies ?? 1)
   const isCharacterGuaranteed = Boolean(input.characterGuaranteed || input.capturingRadianceGuaranteed)
-  const firstCopyDistribution = getPromotionalCopyDistribution(characterPity, isCharacterGuaranteed)
-  const laterCopyDistribution = getPromotionalCopyDistribution(0, false)
+  const personalFeaturedRate = input.characterProfile?.win50Percent === undefined
+    ? CHARACTER_FEATURED_RATE
+    : Math.max(0, Math.min(100, input.characterProfile.win50Percent)) / 100
+  const softPityStart = getSoftPityStartForAverage(input.characterProfile?.pityAverage)
+  const firstCopyDistribution = getPromotionalCopyDistribution(characterPity, isCharacterGuaranteed, personalFeaturedRate, softPityStart)
+  const laterCopyDistribution = getPromotionalCopyDistribution(0, false, personalFeaturedRate, softPityStart)
   let targetDistribution = [1]
   let expectedPromotionalCopies = 0
 

@@ -1,6 +1,6 @@
 # Paimon's Ledger
 
-**Version 1.1.0 · Alpha**
+**Version 1.2.0 · Alpha**
 
 Paimon's Ledger is a personal planner for organizing your Genshin Impact wish savings. Set goals, record Primogems and pity, and view an estimate of how many featured characters you could obtain with your resources.
 
@@ -11,9 +11,11 @@ Paimon's Ledger is a personal planner for organizing your Genshin Impact wish sa
 - Create savings goals with a wish target, current and target constellations, optional weapon/Lightrace targets, and a target version.
 - Keep multiple goals and choose which one is active. Only one goal can be active at a time.
 - Record dated snapshots of Primogems, direct wishes, character pity/guarantee, a known Capturing Radiance guarantee, weapon pity/Fate Points, and Lightrace pity/Fate Points.
+- Optionally enter character-banner pity averages and 50:50 win rates from Paimon.moe to personalize character projections; default averages remain in use until personal statistics are provided.
+- See a countdown to the target version on the dashboard when its release date is in the integrated schedule.
 - View available wishes, goal progress, probabilistic character projections, weapon/Lightrace guarantee ceilings, recent activity, and savings pace on the dashboard.
 - Review, search, and delete entries in the log.
-- Export goals, characters, and entries to a JSON file, restore them from a backup, or delete all data for this installation.
+- Export goals, characters, entries, and optional profile statistics to a JSON file, restore them from a backup, or delete all data for this installation.
 - Check the integrated version and phase calendar.
 
 ## Tests
@@ -33,7 +35,7 @@ The dashboard uses the chronologically newest entry for the active goal. Each en
 
 ## Estimates
 
-Character projections use a per-pull distribution with a community-estimated soft-pity curve and HoYoverse's 55% consolidated promotional-character rate for unguaranteed 5-stars. The dashboard reports expected cost, an 80th-percentile cost, the probability of reaching the target with the current balance, and a separate hard-pity guarantee ceiling. These are estimates, not exact account outcomes: the hidden Capturing Radiance streak is not inferred. A known CR guarantee can be recorded in a snapshot.
+Character projections use a per-pull distribution with a community-estimated soft-pity curve and HoYoverse's 55% consolidated promotional-character rate by default. If entered, your historical pity average and Paimon.moe 50:50 win rate personalize the estimate; they do not change the game's actual odds. The dashboard reports expected cost, an 80th-percentile cost, the probability of reaching the target with the current balance, and a separate hard-pity guarantee ceiling. These are estimates, not exact account outcomes: the hidden Capturing Radiance streak is not inferred. A known CR guarantee can be recorded in a snapshot.
 
 Weapon projections show a strict hard-pity ceiling based on weapon pity and Fate Points; the app does not claim an expected weapon cost because its per-pull soft-pity curve is not published officially. Lightrace uses a separate designated-item path and Fate Point state, with its expected cost/probability explicitly based on the community-estimated character soft-pity curve. Consult in-game Wish Details for current rules.
 

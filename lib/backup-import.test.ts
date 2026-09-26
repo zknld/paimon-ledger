@@ -151,6 +151,24 @@ test('restores optional custom profile data from a backup settings block', () =>
   }
 })
 
+test('saves settings-only payloads without deleting existing goals', () => {
+  const database = createDatabase()
+
+  try {
+    assert.equal(importBackup(database, {
+      settings: {
+        profileSource: 'manual',
+        characterStats: { totalFiveStars: 29, win50Wins: 7, win50Attempts: 18, pityAverage: 62.14 },
+      },
+      goals: [],
+    }), 0)
+    assert.deepEqual(database.prepare('SELECT name FROM goals').all(), [{ name: 'Existing' }])
+    assert.deepEqual(database.prepare('SELECT profile_source AS profileSource FROM user_settings').all(), [{ profileSource: 'manual' }])
+  } finally {
+    database.close()
+  }
+})
+
 test('imports version-one backups that predate the new account-state fields', () => {
   const database = createDatabase()
   const oldBackup = {

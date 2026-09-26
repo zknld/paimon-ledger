@@ -1,6 +1,24 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost, getCharacterFiveStarProbability } from './calculations.ts'
+import { getWin50Percent, hasPersonalGachaStats, normalizeUserStatsConfig } from './user-profile.ts'
+
+test('calculates the personal 50:50 rate from wins and attempts', () => {
+  assert.equal(getWin50Percent({ win50Wins: 7, win50Attempts: 18 }), 38.88888888888889)
+  assert.equal(getWin50Percent({ win50Wins: 7, win50Attempts: 18, win50Percent: 38.89 }), 38.89)
+  assert.equal(hasPersonalGachaStats({ totalFiveStars: 29 }), false)
+  assert.equal(hasPersonalGachaStats({ pityAverage: 0 }), false)
+  assert.equal(hasPersonalGachaStats({ pityAverage: 62.14 }), true)
+  assert.equal(hasPersonalGachaStats({ win50Wins: 7, win50Attempts: 18 }), true)
+  assert.equal(getWin50Percent(normalizeUserStatsConfig({ win50Percent: 38.89 })), 38.89)
+  assert.deepEqual(normalizeUserStatsConfig({ totalPulls: 29, win50Pulls: 7, win50Percent: 38.89 }), {
+    totalFiveStars: 29,
+    win50Wins: 7,
+    win50Attempts: 18,
+    pityAverage: undefined,
+    win50Percent: 38.89,
+  })
+})
 
 test('calculates daily wish-equivalent change from dated snapshots', () => {
   const snapshots = [
@@ -53,12 +71,27 @@ test('uses pity, the featured rate, and known guarantees in the probability proj
   assert.ok(fromZero.characterP80Wishes > 0)
 })
 
+test('uses optional character history to personalize the forecast', () => {
+  const average = calculateGachaProjection({ characterPity: 27, targetCharacterCopies: 2, directWishes: 189 })
+  const personal = calculateGachaProjection({
+    characterPity: 27,
+    targetCharacterCopies: 2,
+    directWishes: 189,
+    characterProfile: { pityAverage: 62.14, win50Percent: 38.89 },
+  })
+
+  assert.ok(personal.characterTargetProbability < average.characterTargetProbability)
+  assert.ok(personal.expectedCharacterWishes > average.expectedCharacterWishes)
+  assert.equal(personal.characterWorstCaseWishes, average.characterWorstCaseWishes)
+})
+
 test('applies the documented character soft-pity model at its boundaries', () => {
   assert.equal(getCharacterFiveStarProbability(0), 0.006)
   assert.equal(getCharacterFiveStarProbability(72), 0.006)
   assert.equal(getCharacterFiveStarProbability(73), 0.066)
   assert.equal(getCharacterFiveStarProbability(88), 0.966)
   assert.equal(getCharacterFiveStarProbability(89), 1)
+  assert.equal(getCharacterFiveStarProbability(73, 0.03), 0.036)
 })
 
 test('separates expected completion from guaranteed copies at the available budget', () => {

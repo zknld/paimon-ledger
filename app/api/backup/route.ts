@@ -76,7 +76,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'The file does not have a valid backup format.' }, { status: 400 })
     }
     if (error instanceof BackupImportError && error.kind === 'invalid') {
-      return NextResponse.json({ error: 'The backup contains invalid goals.' }, { status: 400 })
+      return NextResponse.json({ error: 'The backup contains invalid goals or settings.' }, { status: 400 })
     }
     return NextResponse.json({ error: 'The backup could not be imported. Your existing data has been preserved.' }, { status: 400 })
   }

@@ -3,27 +3,9 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { AlertTriangle, Download, ExternalLink, FileJson, LogOut, Trash2, Upload, Sparkles } from 'lucide-react'
 import { notifySidebarDataChanged, Sidebar } from '@/components/sidebar'
+import { hasPersonalGachaStats, normalizeUserStatsConfig, type UserProfileSettings, type UserStatsConfig } from '@/lib/user-profile'
 
-type UserProfileSource = 'average' | 'paimon-moe' | 'manual'
-
-type UserStatsConfig = {
-  totalPulls?: number
-  win50Pulls?: number
-  pityAverage?: number
-  win50Percent?: number
-}
-
-type UserLifetimeStats = {
-  pulls?: number
-  primogems?: number
-}
-
-type UserSettings = {
-  profileSource: UserProfileSource
-  characterStats: UserStatsConfig
-  weaponStats: UserStatsConfig
-  lifetime: UserLifetimeStats
-}
+type UserSettings = UserProfileSettings
 
 const EMPTY_SETTINGS: UserSettings = {
   profileSource: 'average',
@@ -52,29 +34,15 @@ export default function SettingsPage() {
     let active = true
     async function loadSettings() {
       try {
-        const response = await fetch('/api/backup')
+        const response = await fetch('/api/profile')
         if (!response.ok) return
-        const backup = await response.json()
-        const loaded = backup?.settings ?? EMPTY_SETTINGS
+        const loaded = await response.json() as UserSettings
         if (!active) return
         setSettings({
           profileSource: loaded.profileSource ?? 'average',
-          characterStats: {
-            totalPulls: loaded.characterStats?.totalPulls,
-            win50Pulls: loaded.characterStats?.win50Pulls,
-            pityAverage: loaded.characterStats?.pityAverage,
-            win50Percent: loaded.characterStats?.win50Percent,
-          },
-          weaponStats: {
-            totalPulls: loaded.weaponStats?.totalPulls,
-            win50Pulls: loaded.weaponStats?.win50Pulls,
-            pityAverage: loaded.weaponStats?.pityAverage,
-            win50Percent: loaded.weaponStats?.win50Percent,
-          },
-          lifetime: {
-            pulls: loaded.lifetime?.pulls,
-            primogems: loaded.lifetime?.primogems,
-          },
+          characterStats: normalizeUserStatsConfig(loaded.characterStats),
+          weaponStats: normalizeUserStatsConfig(loaded.weaponStats),
+          lifetime: loaded.lifetime ?? {},
         })
       } catch {
         // ignore and keep defaults
@@ -85,15 +53,12 @@ export default function SettingsPage() {
     return () => { active = false }
   }, [])
 
-  function updateNumericField(group: 'characterStats' | 'weaponStats' | 'lifetime', field: string, rawValue: string) {
-    const fallback = group === 'lifetime'
-      ? EMPTY_SETTINGS.lifetime[field as keyof UserLifetimeStats]
-      : EMPTY_SETTINGS[group][field as keyof UserStatsConfig]
-
+  function updateNumericField(group: 'characterStats' | 'weaponStats', field: keyof UserStatsConfig, rawValue: string) {
+    const fallback = EMPTY_SETTINGS[group][field]
     setSettings((current) => ({
       ...current,
       [group]: {
-        ...(current[group] as Record<string, number | undefined>),
+        ...current[group],
         [field]: toNumber(rawValue, fallback),
       },
     }))
@@ -106,12 +71,18 @@ export default function SettingsPage() {
     setStatus('')
 
     try {
+      for (const stats of [settings.characterStats, settings.weaponStats]) {
+        if (stats.win50Attempts !== undefined && (stats.win50Wins ?? 0) > stats.win50Attempts) {
+          throw new Error('50:50 wins cannot exceed the total number of 50:50 attempts.')
+        }
+      }
+
       const backup = {
         format: 'primometa.backup',
         version: 2,
         exportedAt: new Date().toISOString(),
         settings: {
-          profileSource: settings.profileSource,
+          profileSource: hasPersonalGachaStats(settings.characterStats) || hasPersonalGachaStats(settings.weaponStats) ? 'manual' : 'average',
           characterStats: settings.characterStats,
           weaponStats: settings.weaponStats,
           lifetime: settings.lifetime,
@@ -219,40 +190,31 @@ export default function SettingsPage() {
                 <div className="w-full">
                   <p className="eyebrow">My data</p>
                   <h2 className="mt-2 font-display text-2xl font-semibold">Use values from paimon.moe</h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">If you want to tailor the projections to your history, you can add your own values here. If you leave this empty, the app keeps using the default average model.</p>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Add your history from paimon.moe to personalize the character forecast. The average model is used automatically until you enter a pity average or 50:50 results.</p>
                   <form onSubmit={saveProfileSettings} className="mt-5 space-y-5">
-                    <div>
-                      <label className="mb-2 block text-sm font-medium">Source</label>
-                      <select value={settings.profileSource} onChange={(event) => setSettings((current) => ({ ...current, profileSource: event.target.value as UserProfileSource }))} className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none ring-0 focus:border-accent">
-                        <option value="average">Average defaults</option>
-                        <option value="paimon-moe">Paimon.moe values</option>
-                        <option value="manual">Custom manual values</option>
-                      </select>
-                    </div>
-
                     <div className="grid gap-4 md:grid-cols-2">
                       <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4">
                         <p className="text-sm font-semibold">Characters</p>
-                        <label className="block text-xs text-muted-foreground">Total pulls <input type="number" min="0" value={settings.characterStats.totalPulls ?? ''} onChange={(event) => updateNumericField('characterStats', 'totalPulls', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
-                        <label className="block text-xs text-muted-foreground">Win 50:50 <input type="number" min="0" value={settings.characterStats.win50Pulls ?? ''} onChange={(event) => updateNumericField('characterStats', 'win50Pulls', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
-                        <label className="block text-xs text-muted-foreground">Pity avg <input type="number" step="0.01" min="0" value={settings.characterStats.pityAverage ?? ''} onChange={(event) => updateNumericField('characterStats', 'pityAverage', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
-                        <label className="block text-xs text-muted-foreground">Win 50:50 % <input type="number" step="0.01" min="0" max="100" value={settings.characterStats.win50Percent ?? ''} onChange={(event) => updateNumericField('characterStats', 'win50Percent', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                        <label className="block text-xs text-muted-foreground">Total 5★ <input type="number" min="0" value={settings.characterStats.totalFiveStars ?? ''} onChange={(event) => updateNumericField('characterStats', 'totalFiveStars', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                        <p className="text-xs leading-relaxed text-muted-foreground">This includes guaranteed 5★ and is not the 50:50 denominator.</p>
+                        <div className="grid grid-cols-2 gap-3">
+                          <label className="block text-xs text-muted-foreground">50:50 wins <input type="number" min="0" value={settings.characterStats.win50Wins ?? ''} onChange={(event) => updateNumericField('characterStats', 'win50Wins', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                          <label className="block text-xs text-muted-foreground">Win 50:50 % <input type="number" step="0.01" min="0" max="100" value={settings.characterStats.win50Percent ?? ''} onChange={(event) => updateNumericField('characterStats', 'win50Percent', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                        </div>
+                        <label className="block text-xs text-muted-foreground">Pity avg <input type="number" step="0.01" min="1" value={settings.characterStats.pityAverage ?? ''} onChange={(event) => updateNumericField('characterStats', 'pityAverage', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                        <p className="text-xs leading-relaxed text-muted-foreground">Total 5★ is for reference; pity average and 50:50 results personalize the forecast.</p>
                       </div>
 
                       <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4">
                         <p className="text-sm font-semibold">Weapons</p>
-                        <label className="block text-xs text-muted-foreground">Total pulls <input type="number" min="0" value={settings.weaponStats.totalPulls ?? ''} onChange={(event) => updateNumericField('weaponStats', 'totalPulls', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
-                        <label className="block text-xs text-muted-foreground">Win 50:50 <input type="number" min="0" value={settings.weaponStats.win50Pulls ?? ''} onChange={(event) => updateNumericField('weaponStats', 'win50Pulls', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
-                        <label className="block text-xs text-muted-foreground">Pity avg <input type="number" step="0.01" min="0" value={settings.weaponStats.pityAverage ?? ''} onChange={(event) => updateNumericField('weaponStats', 'pityAverage', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
-                        <label className="block text-xs text-muted-foreground">Win 50:50 % <input type="number" step="0.01" min="0" max="100" value={settings.weaponStats.win50Percent ?? ''} onChange={(event) => updateNumericField('weaponStats', 'win50Percent', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 rounded-xl border border-border bg-card/50 p-4">
-                      <p className="text-sm font-semibold">Lifetime pull history</p>
-                      <div className="grid gap-4 md:grid-cols-2">
-                        <label className="block text-xs text-muted-foreground">Lifetime pulls <input type="number" min="0" value={settings.lifetime.pulls ?? ''} onChange={(event) => updateNumericField('lifetime', 'pulls', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
-                        <label className="block text-xs text-muted-foreground">Lifetime primogems <input type="number" min="0" value={settings.lifetime.primogems ?? ''} onChange={(event) => updateNumericField('lifetime', 'primogems', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                        <label className="block text-xs text-muted-foreground">Total 5★ <input type="number" min="0" value={settings.weaponStats.totalFiveStars ?? ''} onChange={(event) => updateNumericField('weaponStats', 'totalFiveStars', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                        <p className="text-xs leading-relaxed text-muted-foreground">This includes guaranteed 5★ and is not the 50:50 denominator.</p>
+                        <div className="grid grid-cols-2 gap-3">
+                          <label className="block text-xs text-muted-foreground">50:50 wins <input type="number" min="0" value={settings.weaponStats.win50Wins ?? ''} onChange={(event) => updateNumericField('weaponStats', 'win50Wins', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                          <label className="block text-xs text-muted-foreground">Win 50:50 % <input type="number" step="0.01" min="0" max="100" value={settings.weaponStats.win50Percent ?? ''} onChange={(event) => updateNumericField('weaponStats', 'win50Percent', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                        </div>
+                        <label className="block text-xs text-muted-foreground">Pity avg <input type="number" step="0.01" min="1" value={settings.weaponStats.pityAverage ?? ''} onChange={(event) => updateNumericField('weaponStats', 'pityAverage', event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-sm" /></label>
+                        <p className="text-xs leading-relaxed text-muted-foreground">Saved separately. The current weapon forecast uses hard pity and Fate Points only.</p>
                       </div>
                     </div>
 

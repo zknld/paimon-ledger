@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import type { UserProfileSettings, UserStatsConfig } from './user-profile.ts'
 
 export type BackupCharacter = {
   name: string
@@ -37,24 +38,7 @@ export type BackupGoal = {
   logs: BackupLog[]
 }
 
-export type UserProfileSource = 'average' | 'paimon-moe' | 'manual'
-
-export type UserStatsConfig = {
-  totalPulls?: number
-  win50Pulls?: number
-  pityAverage?: number
-  win50Percent?: number
-}
-
-export type UserProfileSettings = {
-  profileSource?: UserProfileSource
-  characterStats?: UserStatsConfig
-  weaponStats?: UserStatsConfig
-  lifetime?: {
-    pulls?: number
-    primogems?: number
-  }
-}
+export type { UserProfileSettings, UserStatsConfig } from './user-profile.ts'
 
 export type BackupPayload = {
   goals?: BackupGoal[]
@@ -116,10 +100,14 @@ function isValidGoal(value: unknown): value is BackupGoal {
 
 function isValidUserStatsConfig(value: unknown): value is UserStatsConfig {
   if (!isRecord(value)) return false
-  return (value.totalPulls === undefined || Number.isInteger(value.totalPulls)) &&
+  return (value.totalFiveStars === undefined || (Number.isInteger(value.totalFiveStars) && Number(value.totalFiveStars) >= 0)) &&
+    (value.win50Wins === undefined || (Number.isInteger(value.win50Wins) && Number(value.win50Wins) >= 0)) &&
+    (value.win50Attempts === undefined || (Number.isInteger(value.win50Attempts) && Number(value.win50Attempts) >= 0)) &&
+    (value.totalPulls === undefined || (Number.isInteger(value.totalPulls) && Number(value.totalPulls) >= 0)) &&
     (value.win50Pulls === undefined || Number.isInteger(value.win50Pulls)) &&
-    (value.pityAverage === undefined || typeof value.pityAverage === 'number') &&
-    (value.win50Percent === undefined || typeof value.win50Percent === 'number')
+    (value.pityAverage === undefined || (typeof value.pityAverage === 'number' && value.pityAverage > 0 && value.pityAverage <= 89)) &&
+    (value.win50Percent === undefined || (typeof value.win50Percent === 'number' && value.win50Percent >= 0 && value.win50Percent <= 100)) &&
+    (value.win50Wins === undefined || value.win50Attempts === undefined || Number(value.win50Wins) <= Number(value.win50Attempts))
 }
 
 function isValidLifetimeStats(value: unknown): value is NonNullable<UserProfileSettings['lifetime']> {

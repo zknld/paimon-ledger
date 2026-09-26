@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test lib/client-ip.test.ts lib/client-fetch.test.ts lib/calculations.test.ts lib/goal-characters.test.ts lib/daily-log-query.test.ts lib/backup-import.test.ts lib/db-migrations.test.ts",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test lib/client-ip.test.ts lib/client-fetch.test.ts lib/calculations.test.ts lib/goal-characters.test.ts lib/daily-log-query.test.ts lib/backup-import.test.ts lib/db-migrations.test.ts lib/versions.test.ts",
     "start": "next start"
   },
   "dependencies": {

@@ -8,6 +8,12 @@ export type GameVersion = {
 
 export type VersionStatus = 'current' | 'past' | 'upcoming'
 
+export type TargetVersionTiming = {
+  status: VersionStatus
+  daysRemaining: number
+  startsOn: string
+}
+
 // Keep this list as the only manually maintained version data source.
 export const gameVersions: GameVersion[] = [
   { id: '7.0-1', version: '7.0', phase: 1, startsOn: '2026-08-12', endsOn: '2026-09-02' },
@@ -45,6 +51,23 @@ export function getVersionStatus(version: GameVersion, date = new Date()): Versi
   if (today < version.startsOn) return 'upcoming'
   if (today > version.endsOn) return 'past'
   return 'current'
+}
+
+export function getTargetVersionTiming(targetVersion: string, date = new Date()): TargetVersionTiming | null {
+  const phases = gameVersions.filter((version) => version.version === targetVersion)
+  if (phases.length === 0) return null
+
+  const firstPhase = phases[0]
+  const lastPhase = phases[phases.length - 1]
+  const today = getEuDate(date)
+  const daysRemaining = Math.ceil((Date.parse(`${firstPhase.startsOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+  const status: VersionStatus = today < firstPhase.startsOn
+    ? 'upcoming'
+    : today > lastPhase.endsOn
+      ? 'past'
+      : 'current'
+
+  return { status, daysRemaining, startsOn: firstPhase.startsOn }
 }
 
 export function getVersionLabel(version: GameVersion) {
