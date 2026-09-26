@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { fetchJson, invalidatePendingJsonRequests } from '@/lib/client-fetch'
 import { WishAmount } from '@/components/wish-amount'
 import {
   ExternalLink,
@@ -31,6 +32,7 @@ type Log = {
 export const SIDEBAR_DATA_CHANGED_EVENT = 'paimons-ledger:sidebar-data-changed'
 
 export function notifySidebarDataChanged() {
+  invalidatePendingJsonRequests(['/api/goals', '/api/logs'])
   window.dispatchEvent(new Event(SIDEBAR_DATA_CHANGED_EVENT))
 }
 
@@ -49,9 +51,7 @@ export function Sidebar({ activeView }: SidebarProps) {
     async function loadSidebarData() {
       const currentRequestId = ++requestId
       try {
-        const [goalsResponse, logsResponse] = await Promise.all([fetch('/api/goals'), fetch('/api/logs')])
-        if (!goalsResponse.ok || !logsResponse.ok) throw new Error('Could not load sidebar data.')
-        const [goals, logs] = await Promise.all([goalsResponse.json(), logsResponse.json()]) as [Goal[], Log[]]
+        const [goals, logs] = await Promise.all([fetchJson<Goal[]>('/api/goals'), fetchJson<Log[]>('/api/logs')])
         if (isMounted && currentRequestId === requestId) setSidebarData({ goals, logs, loaded: true })
       } catch {
         if (isMounted && currentRequestId === requestId) setSidebarData((current) => ({ ...current, loaded: true }))
@@ -84,7 +84,8 @@ export function Sidebar({ activeView }: SidebarProps) {
   const goalProgress = activeGoal ? Math.min(100, Math.round((availableWishes / activeGoal.targetWishes) * 100)) : 0
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 self-start overflow-y-auto border-r border-border/70 bg-sidebar px-5 py-7 lg:flex lg:flex-col">
+    <>
+      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 self-start overflow-y-auto border-r border-border/70 bg-sidebar px-5 py-7 lg:flex lg:flex-col">
       <div className="flex items-center gap-2 px-2">
         <Image src="/favicon.svg" alt="" aria-hidden="true" width={42} height={42} className="size-[42px] shrink-0 object-contain" />
         <div className="min-w-0">
@@ -131,7 +132,14 @@ export function Sidebar({ activeView }: SidebarProps) {
           </Link>
         </div>
       </div>
-    </aside>
+      </aside>
+      <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-border/80 bg-card/95 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-4px_16px_rgba(32,33,36,0.08)] backdrop-blur lg:hidden" aria-label="Mobile navigation">
+        <MobileNavLink href="/dashboard" active={activeView === 'dashboard'} icon={LayoutDashboard}>Dashboard</MobileNavLink>
+        <MobileNavLink href="/logs" active={activeView === 'logs'} icon={ListChecks}>Logbook</MobileNavLink>
+        <MobileNavLink href="/goals" active={activeView === 'goals'} icon={Flag}>Goals</MobileNavLink>
+        <MobileNavLink href="/settings" active={activeView === 'settings'} icon={Settings}>Settings</MobileNavLink>
+      </nav>
+    </>
   )
 }
 
@@ -149,6 +157,19 @@ function SidebarLink({ href, active, icon: Icon, count, children }: SidebarLinkP
       <Icon className="size-5" />
       {children}
       {count !== undefined ? <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">{count}</span> : null}
+    </Link>
+  )
+}
+
+function MobileNavLink({ href, active, icon: Icon, children }: Omit<SidebarLinkProps, 'count'>) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[10px] font-medium leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${active ? 'text-accent' : 'text-muted-foreground hover:text-foreground'}`}
+    >
+      <Icon className="size-5" />
+      <span className="truncate">{children}</span>
     </Link>
   )
 }

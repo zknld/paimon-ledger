@@ -5,6 +5,10 @@ CREATE TABLE IF NOT EXISTS goals (
   name TEXT NOT NULL,
   target_wishes INTEGER NOT NULL CHECK (target_wishes > 0),
   target_character_copies INTEGER NOT NULL DEFAULT 1 CHECK (target_character_copies >= 0),
+  target_weapon_copies INTEGER NOT NULL DEFAULT 0 CHECK (target_weapon_copies >= 0),
+  target_weapon_name TEXT,
+  target_lightrace_copies INTEGER NOT NULL DEFAULT 0 CHECK (target_lightrace_copies >= 0),
+  target_lightrace_name TEXT,
   target_version TEXT,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived', 'completed')),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -16,6 +20,7 @@ CREATE TABLE IF NOT EXISTS goal_characters (
   goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   constellations INTEGER NOT NULL DEFAULT 0 CHECK (constellations BETWEEN 0 AND 6),
+  current_constellations INTEGER CHECK (current_constellations BETWEEN 0 AND 6),
   release_version TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -30,11 +35,27 @@ CREATE TABLE IF NOT EXISTS daily_logs (
   direct_wishes INTEGER NOT NULL CHECK (direct_wishes >= 0),
   pity INTEGER NOT NULL CHECK (pity BETWEEN 0 AND 89),
   guaranteed INTEGER NOT NULL DEFAULT 0 CHECK (guaranteed IN (0, 1)),
+  capturing_radiance_guaranteed INTEGER NOT NULL DEFAULT 0 CHECK (capturing_radiance_guaranteed IN (0, 1)),
+  weapon_pity INTEGER NOT NULL DEFAULT 0 CHECK (weapon_pity BETWEEN 0 AND 79),
+  fate_points INTEGER NOT NULL DEFAULT 0 CHECK (fate_points IN (0, 1)),
+  weapon_path_name TEXT,
+  lightrace_pity INTEGER NOT NULL DEFAULT 0 CHECK (lightrace_pity BETWEEN 0 AND 89),
+  lightrace_fate_points INTEGER NOT NULL DEFAULT 0 CHECK (lightrace_fate_points IN (0, 1)),
+  lightrace_path_name TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(goal_id, log_date)
 );
 CREATE INDEX IF NOT EXISTS idx_daily_logs_goal_date ON daily_logs(goal_id, log_date DESC);
 CREATE INDEX IF NOT EXISTS idx_daily_logs_version ON daily_logs(game_version);
+
+CREATE TABLE IF NOT EXISTS user_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  profile_source TEXT NOT NULL DEFAULT 'average' CHECK (profile_source IN ('average', 'paimon-moe', 'manual')),
+  character_stats TEXT NOT NULL DEFAULT '{}',
+  weapon_stats TEXT NOT NULL DEFAULT '{}',
+  lifetime_stats TEXT NOT NULL DEFAULT '{}',
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS auth_login_attempts (
   client_key TEXT PRIMARY KEY,

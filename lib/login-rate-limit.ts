@@ -1,5 +1,7 @@
 import db from '@/lib/db'
-import { isIP } from 'node:net'
+import { getClientRateLimitKey } from '@/lib/client-ip'
+
+export { getClientRateLimitKey } from '@/lib/client-ip'
 
 const WINDOW_MS = 15 * 60 * 1000
 const BLOCK_MS = 15 * 60 * 1000
@@ -24,11 +26,6 @@ function getState(clientKey: string, now: number): AttemptState | undefined {
   }
 
   return row
-}
-
-export function getClientRateLimitKey(request: Request) {
-  const trustedProxyAddress = request.headers.get('x-real-ip')?.trim()
-  return trustedProxyAddress && isIP(trustedProxyAddress) ? trustedProxyAddress : 'unknown'
 }
 
 export function getLoginRateLimit(clientKey: string, now = Date.now()) {

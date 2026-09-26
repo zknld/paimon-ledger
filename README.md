@@ -1,6 +1,6 @@
 # Paimon's Ledger
 
-**Version 1.0.0A · Alpha**
+**Version 1.1.0 · Alpha**
 
 Paimon's Ledger is a personal planner for organizing your Genshin Impact wish savings. Set goals, record Primogems and pity, and view an estimate of how many featured characters you could obtain with your resources.
 
@@ -8,14 +8,17 @@ Paimon's Ledger is a personal planner for organizing your Genshin Impact wish sa
 
 ## Features
 
-- Create savings goals with a wish target, characters, constellations, and an optional target version.
+- Create savings goals with a wish target, current and target constellations, optional weapon/Lightrace targets, and a target version.
 - Keep multiple goals and choose which one is active. Only one goal can be active at a time.
-- Record a goal's status by date: Primogems, available wishes, character-banner pity, and whether the next featured 5-star is guaranteed.
-- View your available wishes, goal progress, recorded pity, recent activity, and savings pace on the dashboard.
-- See an estimate of featured characters in favorable, average, and unfavorable scenarios.
+- Record dated snapshots of Primogems, direct wishes, character pity/guarantee, a known Capturing Radiance guarantee, weapon pity/Fate Points, and Lightrace pity/Fate Points.
+- View available wishes, goal progress, probabilistic character projections, weapon/Lightrace guarantee ceilings, recent activity, and savings pace on the dashboard.
 - Review, search, and delete entries in the log.
 - Export goals, characters, and entries to a JSON file, restore them from a backup, or delete all data for this installation.
 - Check the integrated version and phase calendar.
+
+## Tests
+
+Run the unit suite with `pnpm test`. It covers probability-model boundaries, missing constellation copies, weapon/Lightrace hard-pity limits, dated snapshot ordering, database migrations, backup compatibility/rollback, request deduplication, and trusted proxy IP handling.
 
 ## How it works
 
@@ -26,11 +29,15 @@ Paimon's Ledger is a personal planner for organizing your Genshin Impact wish sa
 
 Available wishes are calculated as direct wishes plus the number of whole wishes available from your recorded Primogems: **160 Primogems equal 1 wish**. Any remaining Primogems that do not make up a full wish are not included in this total.
 
-The dashboard uses the most recent entry for the active goal. Each entry should therefore reflect your total resources on that date, not just what you have earned since the previous entry.
+The dashboard uses the chronologically newest entry for the active goal. Each entry should therefore reflect your total resources and banner state on that date, not just what you have earned since the previous entry.
 
 ## Estimates
 
-Projections are estimates, not exact probabilities. As a reference, the favorable scenario uses about 80 wishes per featured character, assuming you win the 50/50; the average scenario uses 100 wishes per character; and the unfavorable scenario accounts for losing the 50/50 and reaching the hard pity limit. Your recorded pity is applied to the next 5-star and is not added again for later copies.
+Character projections use a per-pull distribution with a community-estimated soft-pity curve and HoYoverse's 55% consolidated promotional-character rate for unguaranteed 5-stars. The dashboard reports expected cost, an 80th-percentile cost, the probability of reaching the target with the current balance, and a separate hard-pity guarantee ceiling. These are estimates, not exact account outcomes: the hidden Capturing Radiance streak is not inferred. A known CR guarantee can be recorded in a snapshot.
+
+Weapon projections show a strict hard-pity ceiling based on weapon pity and Fate Points; the app does not claim an expected weapon cost because its per-pull soft-pity curve is not published officially. Lightrace uses a separate designated-item path and Fate Point state, with its expected cost/probability explicitly based on the community-estimated character soft-pity curve. Consult in-game Wish Details for current rules.
+
+Goal wish targets estimate only the copies still needed: an unowned character needs the target constellation plus one copy, while an owned character needs only the difference between current and target constellations. Estimates use the modeled long-run expected character cost and can be edited manually.
 
 Results are capped at the number of copies specified in the goal. The application does not access your account or import the game's wish history, and it cannot guarantee any outcome. The version calendar may also become outdated.
 
@@ -41,6 +48,8 @@ Your data belongs to the installation you are using. In **Settings**, you can ex
 ## Docker Compose
 
 The project includes a [Docker Compose configuration](docker-compose.yaml) for running Paimon's Ledger. It uses the published `stable` image, makes the app available on port `3000`, and stores its data in the local `./data` directory. The container prepares the directory permissions automatically. Before starting the app, replace the example `APP_PASSWORD` value in the Compose file with a secure password.
+
+When running behind a trusted reverse proxy, set `APP_TRUSTED_CLIENT_IP_HEADER` to a header that the proxy overwrites with the visitor's IP address, such as `x-real-ip`. Do not set it for direct exposure. Without this setting, login failures share a fallback rate-limit bucket rather than trusting a client-supplied IP header.
 
 For release history, see the [changelog](CHANGELOG.md) and the [1.0.0A release notes](.changelog/1.0.0A.md).
 

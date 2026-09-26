@@ -1,34 +1,12 @@
 import { NextResponse } from 'next/server'
 import db from '@/lib/db'
+import { getDailyLogs } from '@/lib/daily-log-query'
 
 export const runtime = 'nodejs'
 
 export async function GET(request: Request) {
   const goalIdParam = new URL(request.url).searchParams.get('goalId')
-  const goalId = Number(goalIdParam)
-
-  const logs = goalIdParam === null
-    ? db.prepare(`
-      SELECT daily_logs.id, daily_logs.goal_id AS goalId, goals.name AS goalName,
-        daily_logs.log_date AS date, daily_logs.game_version AS version,
-        daily_logs.primogems AS primos, daily_logs.direct_wishes AS wishes,
-        daily_logs.pity, daily_logs.guaranteed
-      FROM daily_logs
-      JOIN goals ON goals.id = daily_logs.goal_id
-      ORDER BY daily_logs.log_date DESC, daily_logs.id DESC
-    `).all()
-    : db.prepare(`
-      SELECT daily_logs.id, daily_logs.goal_id AS goalId, goals.name AS goalName,
-        daily_logs.log_date AS date, daily_logs.game_version AS version,
-        daily_logs.primogems AS primos, daily_logs.direct_wishes AS wishes,
-        daily_logs.pity, daily_logs.guaranteed
-      FROM daily_logs
-      JOIN goals ON goals.id = daily_logs.goal_id
-      WHERE daily_logs.goal_id = ?
-      ORDER BY daily_logs.log_date DESC, daily_logs.id DESC
-    `).all(goalId)
-
-  return NextResponse.json(logs)
+  return NextResponse.json(getDailyLogs(db, goalIdParam === null ? undefined : Number(goalIdParam)))
 }
 
 export async function POST(request: Request) {
@@ -40,26 +18,36 @@ export async function POST(request: Request) {
   const wishes = Number(body?.wishes)
   const pity = Number(body?.pity)
   const guaranteed = body?.guaranteed ? 1 : 0
+  const capturingRadianceGuaranteed = body?.capturingRadianceGuaranteed ? 1 : 0
+  const weaponPity = Number(body?.weaponPity ?? 0)
+  const fatePoints = Number(body?.fatePoints ?? 0)
+  const lightracePity = Number(body?.lightracePity ?? 0)
+  const lightraceFatePoints = Number(body?.lightraceFatePoints ?? 0)
 
-  if (!Number.isInteger(goalId) || goalId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89) {
+  if (!Number.isInteger(goalId) || goalId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
     return NextResponse.json({ error: 'The log entry contains invalid data.' }, { status: 400 })
   }
 
-  const goal = db.prepare("SELECT status FROM goals WHERE id = ?").get(goalId) as { status: string } | undefined
+  const goal = db.prepare("SELECT status, target_weapon_name AS weaponPathName, target_lightrace_name AS lightracePathName FROM goals WHERE id = ?").get(goalId) as { status: string; weaponPathName: string | null; lightracePathName: string | null } | undefined
   if (!goal) return NextResponse.json({ error: 'Goal not found.' }, { status: 404 })
   if (goal.status !== 'active') return NextResponse.json({ error: 'Activate this goal before adding new daily entries.' }, { status: 409 })
 
   try {
     const result = db.prepare(`
-      INSERT INTO daily_logs (goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(goalId, date, version, primos, wishes, pity, guaranteed)
+      INSERT INTO daily_logs (goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed, capturing_radiance_guaranteed, weapon_pity, fate_points, weapon_path_name, lightrace_pity, lightrace_fate_points, lightrace_path_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(goalId, date, version, primos, wishes, pity, guaranteed, capturingRadianceGuaranteed, weaponPity, fatePoints, goal.weaponPathName, lightracePity, lightraceFatePoints, goal.lightracePathName)
 
     const log = db.prepare(`
       SELECT daily_logs.id, daily_logs.goal_id AS goalId, goals.name AS goalName,
         daily_logs.log_date AS date, daily_logs.game_version AS version,
         daily_logs.primogems AS primos, daily_logs.direct_wishes AS wishes,
-        daily_logs.pity, daily_logs.guaranteed
+        daily_logs.pity, daily_logs.guaranteed,
+        daily_logs.capturing_radiance_guaranteed AS capturingRadianceGuaranteed,
+        daily_logs.weapon_pity AS weaponPity, daily_logs.fate_points AS fatePoints,
+        daily_logs.weapon_path_name AS weaponPathName,
+        daily_logs.lightrace_pity AS lightracePity, daily_logs.lightrace_fate_points AS lightraceFatePoints,
+        daily_logs.lightrace_path_name AS lightracePathName
       FROM daily_logs
       JOIN goals ON goals.id = daily_logs.goal_id
       WHERE daily_logs.id = ?

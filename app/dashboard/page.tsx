@@ -3,28 +3,33 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  ArrowUpRight,
   CalendarDays,
-  Flame,
+  ChevronRight,
   Plus,
   ShieldCheck,
   Sparkles,
-  Trash2,
   TrendingUp,
   WalletCards,
   Zap,
 } from 'lucide-react'
 import { notifySidebarDataChanged, Sidebar } from '@/components/sidebar'
+import { AppDialog } from '@/components/app-dialog'
 import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
+import { fetchJson } from '@/lib/client-fetch'
+import { sortLogsNewestFirst } from '@/lib/daily-log-query'
 import { currentVersion, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow } from '@/lib/versions'
-import { calculateCharacterWishEstimate, calculateGachaProjection } from '@/lib/calculations'
+import { calculateAverageDailyWishChange, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost } from '@/lib/calculations'
 
 type Goal = {
   id: number
   name: string
   targetWishes: number
   targetCharacterCopies: number
+  targetWeaponCopies: number
+  targetWeaponName: string | null
+  targetLightraceCopies: number
+  targetLightraceName: string | null
   targetVersion: string | null
   status: 'active' | 'archived' | 'completed'
 }
@@ -39,10 +44,21 @@ type Log = {
   wishes: number
   pity: number
   guaranteed: boolean
+  capturingRadianceGuaranteed: boolean
+  weaponPity: number
+  fatePoints: number
+  lightracePity: number
+  lightraceFatePoints: number
 }
 
 function formatNumber(value: number) {
-  return new Intl.NumberFormat('en-US').format(value)
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)
+}
+
+function formatSignedNumber(value: number | null) {
+  if (value === null) return '—'
+  const formatted = formatNumber(Math.abs(value))
+  return value > 0 ? `+${formatted}` : value < 0 ? `-${formatted}` : formatted
 }
 
 export default function Page() {
@@ -56,12 +72,16 @@ export default function Page() {
   const [wishes, setWishes] = useState('')
   const [pity, setPity] = useState('')
   const [guaranteed, setGuaranteed] = useState(false)
+  const [capturingRadianceGuaranteed, setCapturingRadianceGuaranteed] = useState(false)
+  const [weaponPity, setWeaponPity] = useState('0')
+  const [fatePoints, setFatePoints] = useState('0')
+  const [lightracePity, setLightracePity] = useState('0')
+  const [lightraceFatePoints, setLightraceFatePoints] = useState('0')
   const [logDate, setLogDate] = useState(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
 
   useEffect(() => {
-    fetch('/api/goals')
-      .then((response) => response.json())
-      .then((nextGoals: Goal[]) => {
+    fetchJson<Goal[]>('/api/goals')
+      .then((nextGoals) => {
         setGoals(nextGoals)
         setActiveGoal(nextGoals[0] ?? null)
       })
@@ -74,13 +94,12 @@ export default function Page() {
       setLogs([])
       return
     }
-    fetch(`/api/logs?goalId=${activeGoal.id}`)
-      .then((response) => response.json())
-      .then((nextLogs: Log[]) => setLogs(nextLogs))
+    fetchJson<Log[]>(`/api/logs?goalId=${activeGoal.id}`)
+      .then((nextLogs) => setLogs(nextLogs))
       .catch(() => setError('Could not load logs for this goal.'))
   }, [activeGoal])
 
-  const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false }
+  const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceGuaranteed: false, weaponPity: 0, fatePoints: 0, lightracePity: 0, lightraceFatePoints: 0 }
   const todayLabel = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(new Date())
   const available = Math.floor(current.primos / 160) + current.wishes
   const projection = calculateGachaProjection({
@@ -88,7 +107,7 @@ export default function Page() {
     directWishes: current.wishes,
     characterPity: current.pity,
     characterGuaranteed: current.guaranteed,
-    radiancePoints: 1,
+    capturingRadianceGuaranteed: current.capturingRadianceGuaranteed,
     targetCharacterCopies: activeGoal?.targetCharacterCopies ?? 0,
   })
   const progress = activeGoal ? Math.min(100, Math.round((available / activeGoal.targetWishes) * 100)) : 0
@@ -108,7 +127,11 @@ export default function Page() {
       y: maximum === minimum ? 50 : 88 - ((point.totalWishes - minimum) / (maximum - minimum)) * 76,
     }))
   }, [logs])
-  const averageGain = useMemo(() => Math.round(logs.reduce((sum, log, index) => sum + (index === logs.length - 1 ? 0 : log.primos - logs[index + 1].primos), 0) / Math.max(1, logs.length - 1)), [logs])
+  const averageDailyGain = useMemo(() => calculateAverageDailyWishChange(logs.map((log) => ({
+    date: log.date,
+    primogems: log.primos,
+    directWishes: log.wishes,
+  }))), [logs])
 
   async function activateGoal(goal: Goal) {
     if (goal.status === 'active') {
@@ -131,6 +154,15 @@ export default function Page() {
       if (!activeGoal) return
       await activateGoal(activeGoal)
     }
+    setPrimos(String(current.primos))
+    setWishes(String(current.wishes))
+    setPity(String(current.pity))
+    setGuaranteed(current.guaranteed)
+    setCapturingRadianceGuaranteed(current.capturingRadianceGuaranteed)
+    setWeaponPity(String(current.weaponPity))
+    setFatePoints(String(current.fatePoints))
+    setLightracePity(String(current.lightracePity))
+    setLightraceFatePoints(String(current.lightraceFatePoints))
     setShowLogForm(true)
   }
 
@@ -138,34 +170,67 @@ export default function Page() {
     event.preventDefault()
     if (!activeGoal) return
     setError('')
-    const response = await fetch('/api/logs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goalId: activeGoal.id, date: logDate, version: getVersionLabel(currentVersion), primos: Number(primos), wishes: Number(wishes), pity: Number(pity), guaranteed }) })
+    const response = await fetch('/api/logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        goalId: activeGoal.id,
+        date: logDate,
+        version: getVersionLabel(currentVersion),
+        primos: Number(primos),
+        wishes: Number(wishes),
+        pity: Number(pity),
+        guaranteed,
+        capturingRadianceGuaranteed,
+        weaponPity: Number(weaponPity),
+        fatePoints: Number(fatePoints),
+        lightracePity: Number(lightracePity),
+        lightraceFatePoints: Number(lightraceFatePoints),
+      }),
+    })
     if (!response.ok) {
       setError((await response.json()).error ?? 'Could not save the log entry.')
       return
     }
     const log = await response.json() as Log
-    setLogs((currentLogs) => [log, ...currentLogs])
+    setLogs((currentLogs) => sortLogsNewestFirst([log, ...currentLogs]))
     notifySidebarDataChanged()
     setShowLogForm(false)
     setLogDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
   }
 
   if (isLoading) {
-    return <main className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">Loading your dashboard...</main>
+    return (
+      <main className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
+        <div className="flex items-center gap-3">
+          <Sparkles className="size-5 animate-spin text-accent" />
+          <span>Loading dashboard...</span>
+        </div>
+      </main>
+    )
   }
 
   if (!activeGoal) {
     return (
       <main className="min-h-screen bg-background text-foreground">
-        <div className="mx-auto flex min-h-screen max-w-[1480px]">
+        <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
           <Sidebar activeView="dashboard" />
           <section className="flex min-w-0 flex-1 items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
             <div className="max-w-lg text-center">
-              <div className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent/10 text-accent"><Sparkles className="size-7" /></div>
-              <p className="eyebrow mt-7">Your savings hub</p>
-              <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight">Start with a goal.</h1>
-              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">Create a goal to track your Primogems, monitor your pity, and see how close you are to being ready for your next banner.</p>
-              <Link href="/goals" className="mt-7 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-medium text-primary-foreground shadow-sm hover:-translate-y-0.5"><Plus className="size-4" /> Create your first goal</Link>
+              <div className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
+                <Sparkles className="size-7" />
+              </div>
+              <p className="eyebrow mt-6">Savings Hub</p>
+              <h1 className="mt-2 font-display text-4xl font-bold tracking-tight">Start with a goal.</h1>
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                Create a goal to track your Primogems, monitor pity, and forecast your odds for upcoming banners.
+              </p>
+              <Link
+                href="/goals"
+                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-lg transition-transform hover:-translate-y-0.5 active:translate-y-0"
+              >
+                <Plus className="size-4" /> Create your first goal
+              </Link>
               {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
             </div>
           </section>
@@ -176,123 +241,549 @@ export default function Page() {
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1480px]">
+      <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
         <Sidebar activeView="dashboard" />
 
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
-          <header className="flex items-start justify-between gap-4">
-            <div><p className="eyebrow">Dashboard · {todayLabel}</p><h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">Your savings at a glance.</h1><p className="mt-2 max-w-xl text-sm text-muted-foreground">Track your pace, understand your odds, and get ready for your next banner.</p></div>
+          {/* Main Header */}
+          <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-muted/40 px-3 py-1 text-xs text-muted-foreground">
+                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Dashboard</span>
+                <span>·</span>
+                <span>{todayLabel}</span>
+              </div>
+              <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
+                Your savings at a glance
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Track your accumulation pace and banner readiness in real time.
+              </p>
+            </div>
           </header>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3 border-b border-border pb-5">
-            <div className="flex items-center gap-2"><label className="sr-only" htmlFor="dashboard-goal">Selected goal</label><select id="dashboard-goal" value={activeGoal.id} onChange={(event) => { const goal = goals.find((item) => item.id === Number(event.target.value)); if (goal) setActiveGoal(goal) }} className="h-10 max-w-[230px] rounded-xl border border-border bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring"><optgroup label="Active">{goals.filter((goal) => goal.status === 'active').map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}</optgroup><optgroup label="Archived">{goals.filter((goal) => goal.status !== 'active').map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}</optgroup></select></div><div className="ml-auto flex gap-2"><button onClick={openLogForm} className="flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-sm transition-transform hover:-translate-y-0.5"><Plus className="size-4" /> Log today</button></div>
+          {/* Goal Selector & Quick Actions */}
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-5">
+            <div className="flex items-center gap-3">
+              <label className="sr-only" htmlFor="dashboard-goal">
+                Selected goal
+              </label>
+              <select
+                id="dashboard-goal"
+                value={activeGoal.id}
+                onChange={(event) => {
+                  const goal = goals.find((item) => item.id === Number(event.target.value))
+                  if (goal) setActiveGoal(goal)
+                }}
+                className="h-10 min-w-[210px] max-w-[280px] rounded-xl border border-border/80 bg-card px-3.5 text-sm font-semibold shadow-sm outline-none transition-all hover:border-accent/40 focus:ring-2 focus:ring-accent/20"
+              >
+                <optgroup label="Active Goals">
+                  {goals
+                    .filter((goal) => goal.status === 'active')
+                    .map((goal) => (
+                      <option key={goal.id} value={goal.id}>
+                        {goal.name}
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label="Archived Goals">
+                  {goals
+                    .filter((goal) => goal.status !== 'active')
+                    .map((goal) => (
+                      <option key={goal.id} value={goal.id}>
+                        {goal.name}
+                      </option>
+                    ))}
+                </optgroup>
+              </select>
+            </div>
+
+            <button
+              onClick={openLogForm}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:-translate-y-0.5 active:translate-y-0"
+            >
+              <Plus className="size-4" /> Log today
+            </button>
           </div>
 
-          <>
-            <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard label="Available wishes" value={<WishAmount value={available} iconClassName="size-6" />} detail={`of ${activeGoal.targetWishes} goal wishes`} icon={WalletCards} accent="orange" />
-              <MetricCard label="Primogems" value={<PrimogemAmount value={current.primos} iconClassName="size-6" />} detail={`${current.wishes} direct wishes`} icon={Sparkles} accent="purple" />
-              <MetricCard label="Current pity" value={`${current.pity}`} detail="Hard pity at 90" icon={Zap} accent="blue" />
-              <MetricCard label="Daily gain" value={<PrimogemAmount value={`+${formatNumber(averageGain)}`} iconClassName="size-6" />} detail="based on your logs" icon={TrendingUp} accent="green" />
-            </div>
-            <div className="mt-4 grid gap-4 xl:grid-cols-[1.5fr_1fr]">
-              <section className="panel min-h-[340px] p-6 sm:p-7"><div className="flex items-start justify-between"><div><p className="eyebrow">Goal progress</p><h2 className="mt-2 font-display text-xl font-semibold">Total savings</h2></div><span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">{progress}% complete</span></div><div className="mt-10 flex items-end justify-between"><div><span className="font-display text-5xl font-semibold tracking-tight">{available}</span><span className="ml-2 text-sm text-muted-foreground">/ {activeGoal.targetWishes} wishes</span></div><p className="text-right text-xs text-muted-foreground">Remaining<br /><span className="font-semibold text-foreground">{Math.max(0, activeGoal.targetWishes - available)} wishes</span></p></div><div className="mt-5 h-3 rounded-full bg-muted"><div className="h-full rounded-full bg-gradient-to-r from-accent to-[#d9a441]" style={{ width: `${progress}%` }} /></div><div className="mt-8 flex items-center justify-between text-xs text-muted-foreground"><span><span className="mr-1 inline-block size-2 rounded-full bg-accent" /> Current savings</span><span className="inline-flex items-center gap-1">Average daily gain: <strong className="text-foreground">+{formatNumber(averageGain)} wishes</strong> per day</span></div></section>
-              <ProjectionCard projection={projection} />
-            </div>
-            <div className="mt-4 grid gap-4 xl:grid-cols-[1.5fr_1fr]">
-              <section className="panel p-6 sm:p-7"><div className="flex items-start justify-between"><div><p className="eyebrow">Wish count over time</p><h2 className="mt-2 font-display text-xl font-semibold">Total wishes</h2></div><span className="text-xs text-muted-foreground">Recent entries <ArrowUpRight className="ml-1 inline size-3.5 text-accent" /></span></div>{logs.length > 1 ? <GrowthChart points={chartPoints} /> : <EmptyPanel text="Add at least two entries to see your wish count over time." />}</section>
-              <section className="panel p-6 sm:p-7"><div className="flex items-start justify-between"><div><p className="eyebrow">Recent activity</p><h2 className="mt-2 font-display text-xl font-semibold">Recent entries</h2></div><Link href="/logs" className="text-xs font-medium text-accent hover:underline">View all</Link></div>{logs.length > 0 ? <div className="mt-5 flex flex-col gap-4">{logs.slice(0, 3).map((log) => <div key={log.id} className="flex items-center justify-between border-b border-border pb-3 last:border-0 last:pb-0"><div className="flex items-center gap-3"><div className="grid size-8 place-items-center rounded-lg bg-muted"><CalendarDays className="size-3.5 text-muted-foreground" /></div><div><p className="text-sm font-medium">{log.date}</p><p className="text-xs text-muted-foreground">{log.version}</p></div></div><PrimogemAmount value={log.primos} className="text-sm font-semibold" iconClassName="size-4" /></div>)}</div> : <EmptyPanel text="No entries for this goal yet." />}</section>
-            </div>
-            <section className="panel mt-4 p-6 sm:p-7" aria-labelledby="version-schedule-title">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-                <div><p className="eyebrow">Calendario de versiones</p><h2 id="version-schedule-title" className="mt-2 font-display text-xl font-semibold">Plan by version window</h2></div>
+          {/* Top KPI Metrics Grid */}
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard
+              label="Available Wishes"
+              value={<WishAmount value={available} iconClassName="size-6" />}
+              detail={`Target: ${activeGoal.targetWishes} wishes`}
+              icon={WalletCards}
+              accent="orange"
+            />
+            <MetricCard
+              label="Primogems"
+              value={<PrimogemAmount value={current.primos} iconClassName="size-6" />}
+              detail={`+ ${current.wishes} direct wishes`}
+              icon={Sparkles}
+              accent="purple"
+            />
+            <MetricCard
+              label="Character Pity"
+              value={`${current.pity}`}
+              detail={current.guaranteed ? '✨ Guaranteed next 5★' : 'Hard pity at 90'}
+              icon={Zap}
+              accent="blue"
+            />
+            <MetricCard
+              label="Daily Pace"
+              value={<WishAmount value={formatSignedNumber(averageDailyGain)} iconClassName="size-6" />}
+              detail={averageDailyGain === null ? 'Requires logs on different dates' : 'Average wish-equivalent / day'}
+              icon={TrendingUp}
+              accent="green"
+            />
+          </div>
+
+          {/* Progress & Goal Outlook */}
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+            <section className="panel p-6 sm:p-7 flex flex-col justify-between border-border/80 bg-card/60 backdrop-blur-sm">
+              <div>
+                <div className="flex items-center justify-between">
+                  <p className="eyebrow">Goal Progress</p>
+                  <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-semibold text-accent">
+                    {progress}% Reached
+                  </span>
+                </div>
+                <h2 className="mt-2 font-display text-2xl font-bold tracking-tight">Total Savings</h2>
               </div>
-              <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-4">{versionSchedule.map((version, index) => { const slotLabel = index === 0 ? 'Previous' : index === 1 ? 'Current' : 'Upcoming'; if (!version) return <div key={`empty-${index}`} className="rounded-xl border border-dashed border-border bg-muted/20 p-4"><p className="text-sm font-semibold text-muted-foreground">Version {slotLabel.toLowerCase()}</p><p className="mt-3 text-xs text-muted-foreground">Add it in <code className="rounded bg-muted px-1.5 py-0.5">lib/versions.ts</code></p></div>; const status = getVersionStatus(version); return <div key={version.id} className={`rounded-xl border p-4 ${status === 'current' ? 'border-accent/50 bg-accent/10' : 'border-border bg-muted/30'}`}><div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold">{getVersionLabel(version)}</p><span className={`rounded-full px-2 py-1 text-[10px] font-medium ${status === 'current' ? 'bg-accent text-accent-foreground' : 'bg-background text-muted-foreground'}`}>{status === 'current' ? 'Current' : status === 'upcoming' ? 'Upcoming' : 'Previous'}</span></div><p className="mt-3 text-xs text-muted-foreground">{getVersionWindow(version)}</p></div> })}</div>
+
+              <div className="my-6">
+                <div className="flex items-baseline justify-between">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-display text-5xl font-bold tracking-tight">{available}</span>
+                    <span className="text-sm font-medium text-muted-foreground">/ {activeGoal.targetWishes} wishes</span>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs text-muted-foreground">Needed</p>
+                    <p className="font-semibold text-foreground">{Math.max(0, activeGoal.targetWishes - available)} wishes</p>
+                  </div>
+                </div>
+
+                <div className="mt-4 h-3.5 overflow-hidden rounded-full bg-muted/60 p-0.5 ring-1 ring-border/40">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-accent via-amber-400 to-yellow-300 transition-all duration-500 shadow-sm"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-border/60 pt-4 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2 rounded-full bg-accent" /> Current wish balance
+                </span>
+                <span>Goal Target: <strong className="text-foreground">{activeGoal.targetWishes}</strong></span>
+              </div>
             </section>
-          </>
+
+            <ProjectionCard projection={projection} />
+          </div>
+
+          {/* Optional Weapon / Lightrace Cards */}
+          {(activeGoal.targetWeaponCopies > 0 || activeGoal.targetLightraceCopies > 0) && (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {activeGoal.targetWeaponCopies > 0 && (
+                <WeaponProjectionCard
+                  projection={calculateWeaponGuaranteedCost({
+                    weaponPity: current.weaponPity,
+                    fatePoints: current.fatePoints,
+                    targetCopies: activeGoal.targetWeaponCopies,
+                    availableWishes: available,
+                  })}
+                  weaponName={activeGoal.targetWeaponName}
+                />
+              )}
+              {activeGoal.targetLightraceCopies > 0 && (
+                <LightraceProjectionCard
+                  projection={calculateLightraceProjection({
+                    pity: current.lightracePity,
+                    fatePoints: current.lightraceFatePoints,
+                    targetCopies: activeGoal.targetLightraceCopies,
+                    availableWishes: available,
+                  })}
+                  itemName={activeGoal.targetLightraceName}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Chart & Activity Feed */}
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+            <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm">
+              <div>
+                <p className="eyebrow">Wish History</p>
+                <h2 className="mt-1 font-display text-xl font-bold">Accumulation Trend</h2>
+              </div>
+              {logs.length > 1 ? (
+                <GrowthChart points={chartPoints} />
+              ) : (
+                <EmptyPanel text="Log at least two entries to unlock your wish growth chart over time." />
+              )}
+            </section>
+
+            <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="eyebrow">Activity</p>
+                    <h2 className="mt-1 font-display text-xl font-bold">Recent Entries</h2>
+                  </div>
+                  <Link href="/logs" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">
+                    View all <ChevronRight className="size-3" />
+                  </Link>
+                </div>
+
+                {logs.length > 0 ? (
+                  <div className="mt-5 flex flex-col divide-y divide-border/50">
+                    {logs.slice(0, 4).map((log, index) => {
+                      const previousLog = logs[index + 1] ?? null
+                      const previousTotalWishes = previousLog ? Math.floor(previousLog.primos / 160) + previousLog.wishes : 0
+                      const currentTotalWishes = Math.floor(log.primos / 160) + log.wishes
+                      const delta = currentTotalWishes - previousTotalWishes
+                      const deltaPrefix = delta >= 0 ? '+' : ''
+
+                      return (
+                        <div key={log.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
+                          <div className="flex items-center gap-3">
+                            <div className="grid size-9 place-items-center rounded-xl bg-muted/60 text-muted-foreground ring-1 ring-border/50">
+                              <CalendarDays className="size-4" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold">{log.date}</p>
+                              <p className="text-xs text-muted-foreground">{log.version}</p>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="flex items-center justify-end gap-1 text-sm font-bold text-foreground">
+                              <PrimogemAmount value={log.primos} className="text-sm font-bold" iconClassName="size-3.5" />
+                              <span className="text-xs text-muted-foreground">+</span>
+                              <WishAmount value={log.wishes} className="text-sm font-bold" iconClassName="size-3.5" />
+                            </div>
+                            <p className="text-[11px] text-muted-foreground font-medium">
+                              {deltaPrefix}{formatNumber(delta)} wishes
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <EmptyPanel text="No entries logged for this goal yet." />
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* Version Roadmap */}
+          <section className="panel mt-4 p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm" aria-labelledby="version-schedule-title">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="eyebrow">Version Roadmap</p>
+                <h2 id="version-schedule-title" className="mt-1 font-display text-xl font-bold">
+                  Banner Windows
+                </h2>
+              </div>
+            </div>
+
+            <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              {versionSchedule.map((version, index) => {
+                const slotLabel = index === 0 ? 'Previous' : index === 1 ? 'Current' : 'Upcoming'
+                if (!version) {
+                  return (
+                    <div key={`empty-${index}`} className="rounded-xl border border-dashed border-border/80 bg-muted/10 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Version {slotLabel}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Define in <code className="rounded bg-muted px-1 py-0.5 text-[10px]">lib/versions.ts</code>
+                      </p>
+                    </div>
+                  )
+                }
+
+                const status = getVersionStatus(version)
+                return (
+                  <div
+                    key={version.id}
+                    className={`rounded-xl border p-4 transition-all ${
+                      status === 'current'
+                        ? 'border-accent/60 bg-accent/10 shadow-sm ring-1 ring-accent/20'
+                        : 'border-border/70 bg-card/50 hover:border-border'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-bold">{getVersionLabel(version)}</p>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wide uppercase ${
+                          status === 'current'
+                            ? 'bg-accent text-accent-foreground'
+                            : status === 'upcoming'
+                            ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        {status === 'current' ? 'Active' : status === 'upcoming' ? 'Upcoming' : 'Past'}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-xs font-medium text-muted-foreground">{getVersionWindow(version)}</p>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
         </section>
       </div>
 
-      {showLogForm && <LogForm onSubmit={addLog} onClose={() => setShowLogForm(false)} date={logDate} setDate={setLogDate} primos={primos} setPrimos={setPrimos} wishes={wishes} setWishes={setWishes} pity={pity} setPity={setPity} guaranteed={guaranteed} setGuaranteed={setGuaranteed} />}
+      {showLogForm && (
+        <LogForm
+          onSubmit={addLog}
+          onClose={() => setShowLogForm(false)}
+          date={logDate}
+          setDate={setLogDate}
+          primos={primos}
+          setPrimos={setPrimos}
+          wishes={wishes}
+          setWishes={setWishes}
+          pity={pity}
+          setPity={setPity}
+          guaranteed={guaranteed}
+          setGuaranteed={setGuaranteed}
+          capturingRadianceGuaranteed={capturingRadianceGuaranteed}
+          setCapturingRadianceGuaranteed={setCapturingRadianceGuaranteed}
+          weaponPity={weaponPity}
+          setWeaponPity={setWeaponPity}
+          fatePoints={fatePoints}
+          setFatePoints={setFatePoints}
+          lightracePity={lightracePity}
+          setLightracePity={setLightracePity}
+          lightraceFatePoints={lightraceFatePoints}
+          setLightraceFatePoints={setLightraceFatePoints}
+        />
+      )}
     </main>
   )
 }
 
-function MetricCard({ label, value, detail, icon: Icon, accent }: { label: string; value: ReactNode; detail: string; icon: typeof Sparkles; accent: string }) {
-  return <div className="panel p-5"><div className="flex items-start justify-between"><p className="eyebrow">{label}</p><span className={`metric-icon metric-${accent}`}><Icon className="size-4" /></span></div><p className="mt-5 font-display text-3xl font-semibold tracking-tight">{value}</p><p className="mt-1 text-xs text-muted-foreground">{detail}</p></div>
+function MetricCard({
+  label,
+  value,
+  detail,
+  icon: Icon,
+  accent,
+}: {
+  label: string
+  value: ReactNode
+  detail: string
+  icon: typeof Sparkles
+  accent: string
+}) {
+  return (
+    <div className="panel p-5 border-border/80 bg-card/60 backdrop-blur-sm transition-all hover:border-accent/40 hover:shadow-md">
+      <div className="flex items-center justify-between">
+        <p className="eyebrow">{label}</p>
+        <span className={`metric-icon metric-${accent} p-2 rounded-xl bg-accent/10 text-accent`}>
+          <Icon className="size-4" />
+        </span>
+      </div>
+      <div className="mt-3 font-display text-3xl font-bold tracking-tight">{value}</div>
+      <p className="mt-1 text-xs text-muted-foreground font-medium">{detail}</p>
+    </div>
+  )
 }
 
 function ProjectionCard({ projection }: { projection: ReturnType<typeof calculateGachaProjection> }) {
-  return <section className="panel p-6 sm:p-7"><div className="flex items-start justify-between"><div><p className="eyebrow">Wish projection</p><h2 className="mt-2 font-display text-xl font-semibold">Possible featured characters</h2></div><ShieldCheck className="size-5 text-accent" /></div><div className="mt-7 grid gap-3 sm:grid-cols-3"><Scenario label="Best" value={projection.bestPromotionalCharacters} detail="80 wishes per copy; promo wins" tone="muted" /><Scenario label="Average" value={projection.averagePromotionalCharacters} detail="100 wishes per copy" tone="accent" /><Scenario label="Worst" value={projection.worstPromotionalCharacters} detail={projection.characterPromoGuaranteed ? 'hard pity; promo guaranteed' : 'lose 50/50, then hard pity'} tone="muted" /></div><p className="mt-4 text-[11px] text-muted-foreground">Based on {projection.totalWishes} wishes and {projection.characterPity} pity, capped at {projection.targetCharacterCopies} target {projection.targetCharacterCopies === 1 ? 'copy' : 'copies'}. Pity counts toward the first 5-star only; estimates assume 80 wishes per featured character in the best case.</p></section>
+  const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(
+    projection.characterTargetProbability
+  )
+
+  return (
+    <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm flex flex-col justify-between">
+      <div>
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="eyebrow">Goal Outlook</p>
+            <h2 className="mt-1 font-display text-xl font-bold">Character Forecast</h2>
+          </div>
+          <div className="p-2 rounded-xl bg-accent/10 text-accent">
+            <ShieldCheck className="size-5" />
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <ProjectionMetric label="Success Probability" value={percentage} detail={`With ${formatNumber(projection.totalWishes)} available wishes`} />
+          <ProjectionMetric
+            label="Average Expected"
+            value={<WishAmount value={formatNumber(projection.expectedCharacterWishes)} iconClassName="size-4" />}
+            detail={`${projection.targetCharacterCopies} target ${projection.targetCharacterCopies === 1 ? 'copy' : 'copies'}`}
+          />
+          <ProjectionMetric
+            label="80% Odds Ceiling"
+            value={<WishAmount value={formatNumber(projection.characterP80Wishes)} iconClassName="size-4" />}
+            detail="P80 confidence threshold"
+          />
+          <ProjectionMetric
+            label="Hard Pity Worst Case"
+            value={<WishAmount value={formatNumber(projection.characterWorstCaseWishes)} iconClassName="size-4" />}
+            detail="Absolute maximum cost"
+          />
+        </div>
+      </div>
+
+      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground border-t border-border/50 pt-3">
+        Statistical projection based on simulation models taking current pity, guaranteed status, and target copy count into account.
+      </p>
+    </section>
+  )
 }
 
-function GrowthChart({ points }: { points: Array<{ x: number; y: number; date: string; primogems: number; directWishes: number; totalWishes: number }> }) {
+function ProjectionMetric({ label, value, detail }: { label: string; value: ReactNode; detail: string }) {
+  return (
+    <div className="rounded-xl border border-border/60 bg-muted/30 p-3.5">
+      <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{label}</p>
+      <div className="mt-1 font-display text-2xl font-bold">{value}</div>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">{detail}</p>
+    </div>
+  )
+}
+
+function WeaponProjectionCard({
+  projection,
+  weaponName,
+}: {
+  projection: ReturnType<typeof calculateWeaponGuaranteedCost>
+  weaponName: string | null
+}) {
+  return (
+    <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="eyebrow">Weapon Plan</p>
+          <h2 className="mt-1 font-display text-xl font-bold">{weaponName || 'Target Weapon'}</h2>
+        </div>
+        <ShieldCheck className="size-5 text-accent" />
+      </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <ProjectionMetric
+          label="Max Cost"
+          value={<WishAmount value={projection.worstCaseWishes} iconClassName="size-4" />}
+          detail="Hard pity limit"
+        />
+        <ProjectionMetric
+          label="Guaranteed Copies"
+          value={`${projection.guaranteedCopies}`}
+          detail="With current savings"
+        />
+        <ProjectionMetric
+          label="Wishes Missing"
+          value={<WishAmount value={projection.missingWorstCase} iconClassName="size-4" />}
+          detail="For absolute guarantee"
+        />
+      </div>
+    </section>
+  )
+}
+
+function LightraceProjectionCard({
+  projection,
+  itemName,
+}: {
+  projection: ReturnType<typeof calculateLightraceProjection>
+  itemName: string | null
+}) {
+  const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(
+    projection.targetProbability
+  )
+
+  return (
+    <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="eyebrow">Lightrace Forecast</p>
+          <h2 className="mt-1 font-display text-xl font-bold">{itemName || 'Designated Item'}</h2>
+        </div>
+        <Sparkles className="size-5 text-accent" />
+      </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <ProjectionMetric label="Success Probability" value={percentage} detail="With current balance" />
+        <ProjectionMetric
+          label="Expected Cost"
+          value={<WishAmount value={formatNumber(projection.expectedWishes)} iconClassName="size-4" />}
+          detail={`${projection.expectedCopies} expected copies`}
+        />
+      </div>
+    </section>
+  )
+}
+
+function GrowthChart({
+  points,
+}: {
+  points: Array<{ x: number; y: number; date: string; primogems: number; directWishes: number; totalWishes: number }>
+}) {
   const line = points.map((point) => `${point.x},${point.y}`).join(' ')
   const area = `0,100 ${line} 100,100`
   const [hoveredPoint, setHoveredPoint] = useState<(typeof points)[number] | null>(null)
 
   return (
-    <div className="mt-7">
-      <div className="relative h-44 overflow-hidden rounded-xl border border-border/70 bg-muted/20">
+    <div className="mt-6">
+      <div className="relative h-48 overflow-hidden rounded-xl border border-border/70 bg-muted/20">
         <div className="chart-grid absolute inset-0" />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="relative h-full w-full" role="img" aria-label="Total wishes over time">
-          <polygon points={area} fill="var(--accent)" opacity="0.09" />
-          <polyline points={line} fill="none" stroke="var(--accent)" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <polygon points={area} fill="var(--accent)" opacity="0.08" />
+          <polyline
+            points={line}
+            fill="none"
+            stroke="var(--accent)"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.8"
+            vectorEffect="non-scaling-stroke"
+          />
         </svg>
-        {hoveredPoint && <div role="status" className="pointer-events-none absolute left-3 top-3 z-10 max-w-[calc(100%-1.5rem)] rounded-lg border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-sm">
-          <p className="text-[10px] font-medium text-muted-foreground">{hoveredPoint.date}</p>
-          <p className="mt-1 text-xs font-semibold text-foreground">{formatNumber(hoveredPoint.primogems)} Primogems + {formatNumber(hoveredPoint.directWishes)} wishes</p>
-          <p className="mt-0.5 text-xs font-semibold text-accent">{formatNumber(hoveredPoint.totalWishes)} total wishes</p>
-        </div>}
+
+        {hoveredPoint && (
+          <div role="status" className="pointer-events-none absolute left-3 top-3 z-10 rounded-xl border border-border bg-card/95 px-3.5 py-2 shadow-xl backdrop-blur-md">
+            <p className="text-[10px] font-semibold text-muted-foreground">{hoveredPoint.date}</p>
+            <p className="mt-0.5 text-xs font-bold text-foreground">
+              {formatNumber(hoveredPoint.primogems)} Primos + {formatNumber(hoveredPoint.directWishes)} Wishes
+            </p>
+            <p className="mt-0.5 text-xs font-bold text-accent">{formatNumber(hoveredPoint.totalWishes)} Total Wishes</p>
+          </div>
+        )}
+
         {points.map((point, index) => {
-          const tooltip = `${point.date} · ${formatNumber(point.primogems)} Primogems + ${formatNumber(point.directWishes)} wishes = ${formatNumber(point.totalWishes)} total wishes`
-          return <button key={index} type="button" className="chart-point" style={{ left: `${point.x}%`, top: `${point.y}%` }} aria-label={tooltip} onMouseEnter={() => setHoveredPoint(point)} onMouseLeave={() => setHoveredPoint(null)} onFocus={() => setHoveredPoint(point)} onBlur={() => setHoveredPoint(null)} />
+          const tooltip = `${point.date} · ${formatNumber(point.totalWishes)} wishes`
+          return (
+            <button
+              key={index}
+              type="button"
+              className="chart-point"
+              style={{ left: `${point.x}%`, top: `${point.y}%` }}
+              aria-label={tooltip}
+              onMouseEnter={() => setHoveredPoint(point)}
+              onMouseLeave={() => setHoveredPoint(null)}
+              onFocus={() => setHoveredPoint(point)}
+              onBlur={() => setHoveredPoint(null)}
+            />
+          )
         })}
       </div>
-      <div className="mt-3 flex justify-between text-[10px] text-muted-foreground"><span>Start</span><span>Latest</span></div>
+      <div className="mt-2.5 flex justify-between text-[11px] font-medium text-muted-foreground">
+        <span>Start</span>
+        <span>Latest</span>
+      </div>
     </div>
   )
 }
 
-function Scenario({ label, value, detail, tone }: { label: string; value: number | string; detail: string; tone: 'muted' | 'accent' }) {
-  return <div className={`rounded-xl p-4 ${tone === 'accent' ? 'bg-accent/10' : 'bg-muted/60'}`}><p className="text-xs text-muted-foreground">{label}</p><p className={`mt-2 font-display text-2xl font-semibold ${tone === 'accent' ? 'text-accent' : ''}`}>{value}</p><p className="mt-1 text-[11px] text-muted-foreground">{detail}</p></div>
-}
-
 function EmptyPanel({ text }: { text: string }) {
-  return <div className="mt-6 rounded-xl border border-dashed border-border px-5 py-8 text-center text-sm text-muted-foreground">{text}</div>
-}
-
-type GoalFormProps = {
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  onClose: () => void
-}
-
-function GoalForm({ onSubmit, onClose }: GoalFormProps) {
-  const [characters, setCharacters] = useState<Array<{ name: string; constellations: string; releaseVersion: string }>>([])
-  const [draft, setDraft] = useState({ name: '', constellations: '0', releaseVersion: '' })
-  const [targetWishes, setTargetWishes] = useState('')
-  const [targetEdited, setTargetEdited] = useState(false)
-
-  function addCharacter() {
-    if (!draft.name.trim()) return
-    const nextCharacters = [...characters, { ...draft, name: draft.name.trim() }]
-    setCharacters(nextCharacters)
-    if (!targetEdited) setTargetWishes(String(nextCharacters.reduce((total, character) => total + calculateCharacterWishEstimate(Number(character.constellations)), 0)))
-    setDraft({ name: '', constellations: '0', releaseVersion: '' })
-  }
-
-  return <Modal title="New goal" eyebrow="Goal planning" onClose={onClose}>
-    <form onSubmit={onSubmit}>
-      <input type="hidden" name="characters" value={JSON.stringify(characters)} />
-      <div className="grid gap-4">
-        <label className="field"><span>Goal name</span><input required autoFocus name="name" placeholder="e.g. Next character" /></label>
-        <label className="field"><span>Wish target <span className="font-normal text-muted-foreground">(estimated automatically)</span></span><input required min="1" type="number" name="targetWishes" value={targetWishes} onChange={(event) => { setTargetEdited(true); setTargetWishes(event.target.value) }} placeholder="Add characters to calculate this" /></label>
-        <label className="field"><span>Target version <span className="font-normal text-muted-foreground">(optional)</span></span><input name="targetVersion" placeholder="7.1 / Unknown" /></label>
-      </div>
-      <div className="mt-6 rounded-xl border border-border bg-muted/30 p-4"><div className="flex items-center justify-between"><div><p className="text-sm font-semibold">Characters in this goal</p><p className="mt-1 text-xs text-muted-foreground">Estimate: 120 wishes per copy, based on C0-C6.</p></div><span className="rounded-full bg-background px-2.5 py-1 text-xs font-medium">{characters.length}</span></div><div className="mt-4 grid gap-3 sm:grid-cols-[1fr_90px_1fr_auto]"><input className="h-10 rounded-lg border border-border bg-background px-3 text-sm" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Character" /><input className="h-10 rounded-lg border border-border bg-background px-3 text-sm" min="0" max="6" type="number" value={draft.constellations} onChange={(event) => setDraft({ ...draft, constellations: event.target.value })} aria-label="Constellations" /><input className="h-10 rounded-lg border border-border bg-background px-3 text-sm" value={draft.releaseVersion} onChange={(event) => setDraft({ ...draft, releaseVersion: event.target.value })} placeholder="7.1 / Unknown" aria-label="Version" /><button type="button" onClick={addCharacter} className="inline-flex h-10 items-center justify-center rounded-lg bg-secondary px-3 text-sm font-medium hover:bg-secondary/80"><Plus className="mr-1 size-4" /> Add</button></div>{characters.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{characters.map((character, index) => <span key={`${character.name}-${index}`} className="inline-flex items-center gap-2 rounded-lg bg-background px-3 py-2 text-xs"><span className="font-medium">{character.name}</span><span className="text-muted-foreground">C{character.constellations} · {character.releaseVersion || 'Unknown version'} · {calculateCharacterWishEstimate(Number(character.constellations))} wishes</span><button type="button" onClick={() => { const nextCharacters = characters.filter((_, itemIndex) => itemIndex !== index); setCharacters(nextCharacters); if (!targetEdited) setTargetWishes(nextCharacters.length ? String(nextCharacters.reduce((total, item) => total + calculateCharacterWishEstimate(Number(item.constellations)), 0)) : '') }} aria-label={`Delete ${character.name}`}><span className="text-muted-foreground hover:text-destructive">×</span></button></span>)}</div>}</div>
-      <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground hover:bg-muted">Cancel</button><button type="submit" className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground">Create goal</button></div>
-    </form>
-  </Modal>
+  return (
+    <div className="mt-5 rounded-xl border border-dashed border-border/80 bg-muted/10 px-5 py-8 text-center text-sm text-muted-foreground">
+      {text}
+    </div>
+  )
 }
 
 type LogFormProps = {
@@ -308,23 +799,168 @@ type LogFormProps = {
   setPity: (value: string) => void
   guaranteed: boolean
   setGuaranteed: (value: boolean) => void
+  capturingRadianceGuaranteed: boolean
+  setCapturingRadianceGuaranteed: (value: boolean) => void
+  weaponPity: string
+  setWeaponPity: (value: string) => void
+  fatePoints: string
+  setFatePoints: (value: string) => void
+  lightracePity: string
+  setLightracePity: (value: string) => void
+  lightraceFatePoints: string
+  setLightraceFatePoints: (value: string) => void
 }
 
-function LogForm({ onSubmit, onClose, date, setDate, primos, setPrimos, wishes, setWishes, pity, setPity, guaranteed, setGuaranteed }: LogFormProps) {
-  return <Modal title="Daily status" eyebrow="New entry" onClose={onClose}>
-    <form onSubmit={onSubmit}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="field sm:col-span-2"><span>Entry date</span><input required type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-        <label className="field"><span className="inline-flex items-center gap-1.5">Primogems <img src="/assets/primogem.png" alt="" aria-hidden="true" className="block size-4 object-contain" /></span><input required min="0" type="number" value={primos} onChange={(event) => setPrimos(event.target.value)} /></label>
-        <label className="field"><span>Direct wishes</span><input required min="0" type="number" value={wishes} onChange={(event) => setWishes(event.target.value)} /></label>
-        <label className="field"><span>Current pity</span><input required min="0" max="89" type="number" value={pity} onChange={(event) => setPity(event.target.value)} /></label>
-        <label className="flex items-center gap-3 self-end pb-2 text-sm"><input type="checkbox" checked={guaranteed} onChange={(event) => setGuaranteed(event.target.checked)} className="size-4 accent-[var(--accent)]" /> 5-star guaranteed</label>
-      </div>
-      <div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground hover:bg-muted">Cancel</button><button type="submit" className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground">Save entry</button></div>
-    </form>
-  </Modal>
+function LogForm({
+  onSubmit,
+  onClose,
+  date,
+  setDate,
+  primos,
+  setPrimos,
+  wishes,
+  setWishes,
+  pity,
+  setPity,
+  guaranteed,
+  setGuaranteed,
+  capturingRadianceGuaranteed,
+  setCapturingRadianceGuaranteed,
+  weaponPity,
+  setWeaponPity,
+  fatePoints,
+  setFatePoints,
+  lightracePity,
+  setLightracePity,
+  lightraceFatePoints,
+  setLightraceFatePoints,
+}: LogFormProps) {
+  return (
+    <Modal title="Log Savings" eyebrow="Daily Entry" onClose={onClose}>
+      <form onSubmit={onSubmit} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="field sm:col-span-2">
+            <span>Entry Date</span>
+            <input required type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="inline-flex items-center gap-1.5">
+              Primogems
+              <img src="/assets/primogem.png" alt="" aria-hidden="true" className="block size-4 object-contain" />
+            </span>
+            <input required min="0" type="number" value={primos} onChange={(event) => setPrimos(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>Direct Wishes</span>
+            <input required min="0" type="number" value={wishes} onChange={(event) => setWishes(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>Character Pity</span>
+            <input required min="0" max="89" type="number" value={pity} onChange={(event) => setPity(event.target.value)} />
+          </label>
+          <label className="flex items-center gap-3 self-end pb-2 text-sm font-semibold cursor-pointer">
+            <input
+              type="checkbox"
+              checked={guaranteed}
+              onChange={(event) => setGuaranteed(event.target.checked)}
+              className="size-4 accent-[var(--accent)] rounded"
+            />
+            5★ Guaranteed
+          </label>
+        </div>
+
+        <details className="rounded-xl border border-border/80 bg-muted/20 p-4">
+          <summary className="cursor-pointer text-sm font-semibold select-none">Advanced Banner States</summary>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label className="flex items-start gap-3 text-sm sm:col-span-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={capturingRadianceGuaranteed}
+                onChange={(event) => setCapturingRadianceGuaranteed(event.target.checked)}
+                className="mt-0.5 size-4 accent-[var(--accent)] rounded"
+              />
+              <span>
+                <span className="font-semibold">Capturing Radiance Guaranteed</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  Enable only if current account state guarantees Radiance drop.
+                </span>
+              </span>
+            </label>
+
+            <label className="field">
+              <span>Weapon Pity</span>
+              <input min="0" max="79" type="number" value={weaponPity} onChange={(event) => setWeaponPity(event.target.value)} />
+            </label>
+            <label className="field">
+              <span>Weapon Fate Points</span>
+              <select
+                value={fatePoints}
+                onChange={(event) => setFatePoints(event.target.value)}
+                className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
+              >
+                <option value="0">0 Points</option>
+                <option value="1">1 · Guaranteed</option>
+              </select>
+            </label>
+
+            <label className="field">
+              <span>Lightrace / Chronicled Pity</span>
+              <input min="0" max="89" type="number" value={lightracePity} onChange={(event) => setLightracePity(event.target.value)} />
+            </label>
+            <label className="field">
+              <span>Lightrace Fate Points</span>
+              <select
+                value={lightraceFatePoints}
+                onChange={(event) => setLightraceFatePoints(event.target.value)}
+                className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
+              >
+                <option value="0">0 Points</option>
+                <option value="1">1 · Guaranteed</option>
+              </select>
+            </label>
+          </div>
+        </details>
+
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl px-4 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-transform hover:-translate-y-0.5"
+          >
+            Save Entry
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
 }
 
 function Modal({ eyebrow, title, onClose, children }: { eyebrow: string; title: string; onClose: () => void; children: ReactNode }) {
-  return <div className="fixed inset-0 z-20 grid place-items-center bg-foreground/20 p-4 backdrop-blur-sm"><div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl"><div className="flex items-start justify-between"><div><p className="eyebrow">{eyebrow}</p><h2 className="mt-2 font-display text-2xl font-semibold">{title}</h2></div><button type="button" onClick={onClose} aria-label="Close" className="icon-button"><span className="text-lg">×</span></button></div><div className="mt-6">{children}</div></div></div>
+  return (
+    <AppDialog ariaLabel={`${eyebrow}: ${title}`} onClose={onClose}>
+      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl backdrop-blur-md">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="eyebrow">{eyebrow}</p>
+            <h2 className="mt-1 font-display text-2xl font-bold">{title}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="icon-button"
+          >
+            <span className="text-xl">×</span>
+          </button>
+        </div>
+        <div className="mt-5">{children}</div>
+      </div>
+    </AppDialog>
+  )
 }

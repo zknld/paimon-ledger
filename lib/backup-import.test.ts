@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import Database from 'better-sqlite3'
+import { BackupImportError, importBackup } from './backup-import.ts'
+
+function createDatabase() {
+  const database = new Database(':memory:')
+  database.pragma('foreign_keys = ON')
+  database.exec(`
+    CREATE TABLE goals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      target_wishes INTEGER NOT NULL,
+      target_character_copies INTEGER NOT NULL,
+      target_weapon_copies INTEGER NOT NULL DEFAULT 0,
+      target_weapon_name TEXT,
+      target_lightrace_copies INTEGER NOT NULL DEFAULT 0,
+      target_lightrace_name TEXT,
+      target_version TEXT,
+      status TEXT NOT NULL
+    );
+    CREATE TABLE goal_characters (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      constellations INTEGER NOT NULL CHECK (constellations BETWEEN 0 AND 6),
+      current_constellations INTEGER CHECK (current_constellations BETWEEN 0 AND 6),
+      release_version TEXT
+    );
+    CREATE TABLE daily_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+      log_date TEXT NOT NULL,
+      game_version TEXT NOT NULL,
+      primogems INTEGER NOT NULL,
+      direct_wishes INTEGER NOT NULL,
+      pity INTEGER NOT NULL,
+      guaranteed INTEGER NOT NULL,
+      capturing_radiance_guaranteed INTEGER NOT NULL DEFAULT 0,
+      weapon_pity INTEGER NOT NULL DEFAULT 0,
+      fate_points INTEGER NOT NULL DEFAULT 0,
+      weapon_path_name TEXT,
+      lightrace_pity INTEGER NOT NULL DEFAULT 0,
+      lightrace_fate_points INTEGER NOT NULL DEFAULT 0,
+      lightrace_path_name TEXT,
+      UNIQUE (goal_id, log_date)
+    );
+    INSERT INTO goals (name, target_wishes, target_character_copies, status) VALUES ('Existing', 100, 1, 'active');
+    CREATE TABLE user_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      profile_source TEXT NOT NULL DEFAULT 'average',
+      character_stats TEXT NOT NULL DEFAULT '{}',
+      weapon_stats TEXT NOT NULL DEFAULT '{}',
+      lifetime_stats TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `)
+  return database
+}
+
+function validBackup(name = 'Restored') {
+  return {
+    settings: {
+      profileSource: 'paimon-moe',
+      characterStats: {
+        totalPulls: 29,
+        win50Pulls: 7,
+        pityAverage: 62.14,
+        win50Percent: 38.89,
+      },
+      weaponStats: {
+        totalPulls: 18,
+        win50Pulls: 4,
+        pityAverage: 56.2,
+        win50Percent: 33.33,
+      },
+      lifetime: {
+        pulls: 1830,
+        primogems: 292800,
+      },
+    },
+    goals: [{
+      name,
+      targetWishes: 100,
+      targetCharacterCopies: 1,
+      targetWeaponCopies: 1,
+      targetWeaponName: 'Target weapon',
+      targetLightraceCopies: 1,
+      targetLightraceName: 'Lightrace item',
+      targetVersion: null,
+      status: 'active',
+      characters: [{ name: 'New character', constellations: 6, currentConstellations: 2, releaseVersion: null }],
+      logs: [{ date: '2026-09-24', version: '7.1 phase 1', primos: 160, wishes: 1, pity: 20, guaranteed: 1, capturingRadianceGuaranteed: 1, weaponPity: 12, fatePoints: 1, weaponPathName: 'Target weapon', lightracePity: 10, lightraceFatePoints: 1, lightracePathName: 'Lightrace item' }],
+    }],
+  }
+}
+
+test('replaces goals and restores linked characters and logs', () => {
+  const database = createDatabase()
+
+  try {
+    assert.equal(importBackup(database, validBackup()), 1)
+    assert.deepEqual(database.prepare('SELECT name FROM goals').all(), [{ name: 'Restored' }])
+    assert.deepEqual(database.prepare('SELECT name FROM goal_characters').all(), [{ name: 'New character' }])
+    assert.deepEqual(database.prepare('SELECT target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName, target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName FROM goals').all(), [{ targetWeaponCopies: 1, targetWeaponName: 'Target weapon', targetLightraceCopies: 1, targetLightraceName: 'Lightrace item' }])
+    assert.deepEqual(database.prepare('SELECT current_constellations AS currentConstellations FROM goal_characters').all(), [{ currentConstellations: 2 }])
+    assert.deepEqual(database.prepare('SELECT log_date AS date, guaranteed, capturing_radiance_guaranteed AS capturingRadianceGuaranteed, weapon_pity AS weaponPity, fate_points AS fatePoints, weapon_path_name AS weaponPathName, lightrace_pity AS lightracePity, lightrace_fate_points AS lightraceFatePoints, lightrace_path_name AS lightracePathName FROM daily_logs').all(), [{ date: '2026-09-24', guaranteed: 1, capturingRadianceGuaranteed: 1, weaponPity: 12, fatePoints: 1, weaponPathName: 'Target weapon', lightracePity: 10, lightraceFatePoints: 1, lightracePathName: 'Lightrace item' }])
+  } finally {
+    database.close()
+  }
+})
+
+test('preserves existing data when the restore transaction fails', () => {
+  const database = createDatabase()
+  database.exec(`CREATE TRIGGER reject_restore BEFORE INSERT ON goals WHEN NEW.name = 'Rejected' BEGIN SELECT RAISE(ABORT, 'rejected'); END;`)
+
+  try {
+    assert.throws(() => importBackup(database, validBackup('Rejected')), (error) => error instanceof BackupImportError && error.kind === 'failed')
+    assert.deepEqual(database.prepare('SELECT name FROM goals').all(), [{ name: 'Existing' }])
+  } finally {
+    database.close()
+  }
+})
+
+test('restores optional custom profile data from a backup settings block', () => {
+  const database = createDatabase()
+
+  try {
+    assert.equal(importBackup(database, validBackup('Settings restored')), 1)
+    assert.deepEqual(database.prepare('SELECT profile_source AS profileSource, character_stats AS characterStats, weapon_stats AS weaponStats, lifetime_stats AS lifetimeStats FROM user_settings').all(), [{
+      profileSource: 'paimon-moe',
+      characterStats: JSON.stringify({
+        totalPulls: 29,
+        win50Pulls: 7,
+        pityAverage: 62.14,
+        win50Percent: 38.89,
+      }),
+      weaponStats: JSON.stringify({
+        totalPulls: 18,
+        win50Pulls: 4,
+        pityAverage: 56.2,
+        win50Percent: 33.33,
+      }),
+      lifetimeStats: JSON.stringify({
+        pulls: 1830,
+        primogems: 292800,
+      }),
+    }])
+  } finally {
+    database.close()
+  }
+})
+
+test('imports version-one backups that predate the new account-state fields', () => {
+  const database = createDatabase()
+  const oldBackup = {
+    goals: [{
+      name: 'Restored',
+      targetWishes: 100,
+      targetCharacterCopies: 1,
+      targetVersion: null,
+      status: 'active',
+      characters: [{ name: 'New character', constellations: 0, releaseVersion: null }],
+      logs: [{ date: '2026-09-24', version: '7.1 phase 1', primos: 160, wishes: 1, pity: 20, guaranteed: 1 }],
+    }],
+  }
+
+  try {
+    assert.equal(importBackup(database, oldBackup), 1)
+    assert.deepEqual(database.prepare('SELECT target_weapon_copies, target_lightrace_copies FROM goals').all(), [{ target_weapon_copies: 0, target_lightrace_copies: 0 }])
+    assert.deepEqual(database.prepare('SELECT current_constellations FROM goal_characters').all(), [{ current_constellations: null }])
+    assert.deepEqual(database.prepare('SELECT capturing_radiance_guaranteed, weapon_pity, fate_points, lightrace_pity, lightrace_fate_points FROM daily_logs').all(), [{ capturing_radiance_guaranteed: 0, weapon_pity: 0, fate_points: 0, lightrace_pity: 0, lightrace_fate_points: 0 }])
+  } finally {
+    database.close()
+  }
+})

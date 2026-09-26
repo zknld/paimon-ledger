@@ -1,55 +1,60 @@
 import { NextResponse } from 'next/server'
 import db from '@/lib/db'
+import { BackupImportError, importBackup, type BackupGoal } from '@/lib/backup-import'
 
 export const runtime = 'nodejs'
-
-type BackupCharacter = {
-  name: string
-  constellations: number
-  releaseVersion: string | null
-}
-
-type BackupGoal = {
-  name: string
-  targetWishes: number
-  targetCharacterCopies: number
-  targetVersion: string | null
-  status: 'active' | 'archived' | 'completed'
-  characters: BackupCharacter[]
-  logs: Array<{
-    date: string
-    version: string
-    primos: number
-    wishes: number
-    pity: number
-    guaranteed: boolean
-  }>
-}
 
 function readBackup() {
   const goals = db.prepare(`
     SELECT id, name, target_wishes AS targetWishes,
       target_character_copies AS targetCharacterCopies,
+      target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName,
+      target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName,
       target_version AS targetVersion, status
     FROM goals
     ORDER BY id
   `).all() as Array<BackupGoal & { id: number }>
 
+  const settingsRow = db.prepare(`
+    SELECT profile_source AS profileSource,
+      character_stats AS characterStats,
+      weapon_stats AS weaponStats,
+      lifetime_stats AS lifetimeStats
+    FROM user_settings
+    WHERE id = 1
+  `).get() as { profileSource?: string; characterStats?: string; weaponStats?: string; lifetimeStats?: string } | undefined
+
+  const settings = settingsRow
+    ? {
+        profileSource: settingsRow.profileSource ?? 'average',
+        characterStats: settingsRow.characterStats ? JSON.parse(settingsRow.characterStats) : {},
+        weaponStats: settingsRow.weaponStats ? JSON.parse(settingsRow.weaponStats) : {},
+        lifetime: settingsRow.lifetimeStats ? JSON.parse(settingsRow.lifetimeStats) : {},
+      }
+    : undefined
+
   return {
     format: 'primometa.backup',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
+    settings,
     goals: goals.map(({ id, ...goal }) => ({
       ...goal,
       characters: db.prepare(`
-        SELECT name, constellations, release_version AS releaseVersion
+        SELECT name, constellations, current_constellations AS currentConstellations,
+          release_version AS releaseVersion
         FROM goal_characters
         WHERE goal_id = ?
         ORDER BY id
       `).all(id),
       logs: db.prepare(`
         SELECT log_date AS date, game_version AS version, primogems AS primos,
-          direct_wishes AS wishes, pity, guaranteed
+          direct_wishes AS wishes, pity, guaranteed,
+          capturing_radiance_guaranteed AS capturingRadianceGuaranteed,
+          weapon_pity AS weaponPity, fate_points AS fatePoints,
+          weapon_path_name AS weaponPathName,
+          lightrace_pity AS lightracePity, lightrace_fate_points AS lightraceFatePoints,
+          lightrace_path_name AS lightracePathName
         FROM daily_logs
         WHERE goal_id = ?
         ORDER BY log_date, id
@@ -63,54 +68,16 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const payload = await request.json().catch(() => null) as { goals?: unknown } | null
-  if (!payload || !Array.isArray(payload.goals)) {
-    return NextResponse.json({ error: 'The file does not have a valid backup format.' }, { status: 400 })
-  }
-
-  const goals = payload.goals as BackupGoal[]
-  const valid = goals.every((goal) => (
-    typeof goal.name === 'string' && goal.name.trim() &&
-    Number.isInteger(goal.targetWishes) && goal.targetWishes > 0 &&
-    Number.isInteger(goal.targetCharacterCopies) && goal.targetCharacterCopies >= 0 &&
-    ['active', 'archived', 'completed'].includes(goal.status) &&
-    Array.isArray(goal.characters) && Array.isArray(goal.logs)
-  ))
-  if (!valid || goals.filter((goal) => goal.status === 'active').length > 1) {
-    return NextResponse.json({ error: 'The backup contains invalid goals.' }, { status: 400 })
-  }
-
+  const payload = await request.json().catch(() => null)
   try {
-    const importBackup = db.transaction(() => {
-      db.prepare('DELETE FROM goals').run()
-      const insertGoal = db.prepare(`
-        INSERT INTO goals (name, target_wishes, target_character_copies, target_version, status)
-        VALUES (?, ?, ?, ?, ?)
-      `)
-      const insertCharacter = db.prepare(`
-        INSERT INTO goal_characters (goal_id, name, constellations, release_version)
-        VALUES (?, ?, ?, ?)
-      `)
-      const insertLog = db.prepare(`
-        INSERT INTO daily_logs (goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `)
-
-      for (const goal of goals) {
-        const result = insertGoal.run(goal.name.trim(), goal.targetWishes, goal.targetCharacterCopies, goal.targetVersion || null, goal.status)
-        for (const character of goal.characters) {
-          if (typeof character.name !== 'string' || !Number.isInteger(character.constellations) || character.constellations < 0 || character.constellations > 6) throw new Error('INVALID_BACKUP')
-          insertCharacter.run(result.lastInsertRowid, character.name.trim(), character.constellations, character.releaseVersion || null)
-        }
-        for (const log of goal.logs) {
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(log.date) || typeof log.version !== 'string' || !Number.isInteger(log.primos) || log.primos < 0 || !Number.isInteger(log.wishes) || log.wishes < 0 || !Number.isInteger(log.pity) || log.pity < 0 || log.pity > 89) throw new Error('INVALID_BACKUP')
-          insertLog.run(result.lastInsertRowid, log.date, log.version, log.primos, log.wishes, log.pity, log.guaranteed ? 1 : 0)
-        }
-      }
-    })
-    importBackup()
-    return NextResponse.json({ imported: goals.length })
-  } catch {
+    return NextResponse.json({ imported: importBackup(db, payload) })
+  } catch (error) {
+    if (error instanceof BackupImportError && error.kind === 'format') {
+      return NextResponse.json({ error: 'The file does not have a valid backup format.' }, { status: 400 })
+    }
+    if (error instanceof BackupImportError && error.kind === 'invalid') {
+      return NextResponse.json({ error: 'The backup contains invalid goals.' }, { status: 400 })
+    }
     return NextResponse.json({ error: 'The backup could not be imported. Your existing data has been preserved.' }, { status: 400 })
   }
 }
@@ -118,6 +85,7 @@ export async function POST(request: Request) {
 export async function DELETE() {
   db.transaction(() => {
     db.prepare('DELETE FROM goals').run()
+    db.prepare('DELETE FROM user_settings').run()
   })()
   return new Response(null, { status: 204 })
 }
