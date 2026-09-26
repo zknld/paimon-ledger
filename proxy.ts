@@ -4,6 +4,7 @@ import { getConfiguredAppPassword, SESSION_COOKIE_NAME, verifySessionToken } fro
 const PUBLIC_PATHS = new Set([
   '/login',
   '/api/auth/login',
+  '/api/health',
   '/favicon.ico',
   '/favicon.svg',
   '/favicon-96x96.png',
