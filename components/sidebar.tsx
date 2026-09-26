@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { fetchJson, invalidatePendingJsonRequests } from '@/lib/client-fetch'
 import { WishAmount } from '@/components/wish-amount'
 import {
+  CalendarDays,
   ExternalLink,
   Flag,
   LayoutDashboard,
@@ -13,7 +14,7 @@ import {
   Settings,
 } from 'lucide-react'
 
-type SidebarView = 'dashboard' | 'logs' | 'goals' | 'settings'
+type SidebarView = 'dashboard' | 'logs' | 'goals' | 'versions' | 'settings'
 
 type Goal = {
   id: number
@@ -100,6 +101,9 @@ export function Sidebar({ activeView }: SidebarProps) {
         <SidebarLink href="/dashboard" active={activeView === 'dashboard'} icon={LayoutDashboard}>
           Dashboard
         </SidebarLink>
+        <SidebarLink href="/versions" active={activeView === 'versions'} icon={CalendarDays}>
+          Versions
+        </SidebarLink>
         <SidebarLink href="/logs" active={activeView === 'logs'} icon={ListChecks} count={sidebarData.logs.length}>
           Logbook
         </SidebarLink>
@@ -133,8 +137,9 @@ export function Sidebar({ activeView }: SidebarProps) {
         </div>
       </div>
       </aside>
-      <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-border/80 bg-card/95 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-4px_16px_rgba(32,33,36,0.08)] backdrop-blur lg:hidden" aria-label="Mobile navigation">
+      <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-border/80 bg-card/95 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-4px_16px_rgba(32,33,36,0.08)] backdrop-blur lg:hidden" aria-label="Mobile navigation">
         <MobileNavLink href="/dashboard" active={activeView === 'dashboard'} icon={LayoutDashboard}>Dashboard</MobileNavLink>
+        <MobileNavLink href="/versions" active={activeView === 'versions'} icon={CalendarDays}>Versions</MobileNavLink>
         <MobileNavLink href="/logs" active={activeView === 'logs'} icon={ListChecks}>Logbook</MobileNavLink>
         <MobileNavLink href="/goals" active={activeView === 'goals'} icon={Flag}>Goals</MobileNavLink>
         <MobileNavLink href="/settings" active={activeView === 'settings'} icon={Settings}>Settings</MobileNavLink>

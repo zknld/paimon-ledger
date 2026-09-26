@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost, getCharacterFiveStarProbability } from './calculations.ts'
+import { calculateAverageDailyPrimogemChange, calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost, getCharacterFiveStarProbability } from './calculations.ts'
 import { getWin50Percent, hasPersonalGachaStats, normalizeUserStatsConfig } from './user-profile.ts'
 
 test('calculates the personal 50:50 rate from wins and attempts', () => {
@@ -27,6 +27,24 @@ test('calculates daily wish-equivalent change from dated snapshots', () => {
   ]
 
   assert.equal(calculateAverageDailyWishChange(snapshots), 1.5)
+})
+
+test('calculates daily primogem change without counting direct wishes', () => {
+  const snapshots = [
+    { date: '2026-09-22', primogems: 1920 },
+    { date: '2026-09-20', primogems: 1600 },
+  ]
+
+  assert.equal(calculateAverageDailyPrimogemChange(snapshots), 160)
+})
+
+test('returns negative daily primogem change when the balance decreases', () => {
+  const snapshots = [
+    { date: '2026-09-22', primogems: 1600 },
+    { date: '2026-09-20', primogems: 3200 },
+  ]
+
+  assert.equal(calculateAverageDailyPrimogemChange(snapshots), -800)
 })
 
 test('returns negative daily change when the resource total decreases', () => {

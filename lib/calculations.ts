@@ -142,6 +142,18 @@ export function calculateAverageDailyWishChange(logs: Array<{ date: string; prim
   return Math.round((wishChange / elapsedDays) * 100) / 100
 }
 
+export function calculateAverageDailyPrimogemChange(logs: Array<{ date: string; primogems: number }>) {
+  if (logs.length < 2) return null
+
+  const chronologicalLogs = [...logs].sort((left, right) => left.date.localeCompare(right.date))
+  const first = chronologicalLogs[0]
+  const latest = chronologicalLogs[chronologicalLogs.length - 1]
+  const elapsedDays = (Date.parse(`${latest.date}T00:00:00Z`) - Date.parse(`${first.date}T00:00:00Z`)) / 86_400_000
+  if (!Number.isFinite(elapsedDays) || elapsedDays <= 0) return null
+
+  return Math.round(((latest.primogems - first.primogems) / elapsedDays) * 100) / 100
+}
+
 export function calculateCharactersWishEstimate(characters: CharacterSnapshot[]) {
   return characters.reduce((total, character) => total + getCharacterCopiesRequired(character.constellations, character.currentConstellations), 0)
 }

@@ -19,7 +19,7 @@ import { WishAmount } from '@/components/wish-amount'
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
 import { currentVersion, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, type TargetVersionTiming } from '@/lib/versions'
-import { calculateAverageDailyWishChange, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost } from '@/lib/calculations'
+import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost } from '@/lib/calculations'
 import { getWin50Percent, hasPersonalGachaStats, type UserProfileSettings } from '@/lib/user-profile'
 
 type Goal = {
@@ -54,12 +54,6 @@ type Log = {
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)
-}
-
-function formatSignedNumber(value: number | null) {
-  if (value === null) return '—'
-  const formatted = formatNumber(Math.abs(value))
-  return value > 0 ? `+${formatted}` : value < 0 ? `-${formatted}` : formatted
 }
 
 export default function Page() {
@@ -142,10 +136,9 @@ export default function Page() {
       y: maximum === minimum ? 50 : 88 - ((point.totalWishes - minimum) / (maximum - minimum)) * 76,
     }))
   }, [logs])
-  const averageDailyGain = useMemo(() => calculateAverageDailyWishChange(logs.map((log) => ({
+  const averageDailyPrimogemGain = useMemo(() => calculateAverageDailyPrimogemChange(logs.map((log) => ({
     date: log.date,
     primogems: log.primos,
-    directWishes: log.wishes,
   }))), [logs])
 
   async function activateGoal(goal: Goal) {
@@ -327,7 +320,6 @@ export default function Page() {
             <MetricCard
               label="Available Wishes"
               value={<WishAmount value={available} iconClassName="size-6" />}
-              detail={`Target: ${activeGoal.targetWishes} wishes`}
               icon={WalletCards}
               accent="orange"
             />
@@ -347,8 +339,8 @@ export default function Page() {
             />
             <MetricCard
               label="Daily Pace"
-              value={<WishAmount value={formatSignedNumber(averageDailyGain)} iconClassName="size-6" />}
-              detail={averageDailyGain === null ? 'Requires logs on different dates' : 'Average wish-equivalent / day'}
+              value={averageDailyPrimogemGain === null ? '—' : <PrimogemAmount value={formatNumber(Math.abs(averageDailyPrimogemGain))} iconClassName="size-6" />}
+              detail={averageDailyPrimogemGain === null ? 'Requires logs on different dates' : averageDailyPrimogemGain > 0 ? 'Primogems gained per day' : averageDailyPrimogemGain < 0 ? 'Primogems spent per day' : 'No primogem change per day'}
               icon={TrendingUp}
               accent="green"
             />
@@ -451,10 +443,8 @@ export default function Page() {
                   <div className="mt-5 flex flex-col divide-y divide-border/50">
                     {logs.slice(0, 4).map((log, index) => {
                       const previousLog = logs[index + 1] ?? null
-                      const previousTotalWishes = previousLog ? Math.floor(previousLog.primos / 160) + previousLog.wishes : 0
-                      const currentTotalWishes = Math.floor(log.primos / 160) + log.wishes
-                      const delta = currentTotalWishes - previousTotalWishes
-                      const deltaPrefix = delta >= 0 ? '+' : ''
+                      const previousPrimogems = previousLog?.primos ?? 0
+                      const deltaPrimogems = log.primos - previousPrimogems
 
                       return (
                         <div key={log.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
@@ -468,13 +458,18 @@ export default function Page() {
                             </div>
                           </div>
                           <div className="text-right">
-                            <div className="flex items-center justify-end gap-1 text-sm font-bold text-foreground">
-                              <PrimogemAmount value={log.primos} className="text-sm font-bold" iconClassName="size-3.5" />
+                            <div className="flex items-center justify-end gap-1 text-xs font-semibold text-foreground">
+                              <PrimogemAmount value={log.primos} className="text-xs font-semibold" iconClassName="size-3" />
                               <span className="text-xs text-muted-foreground">+</span>
-                              <WishAmount value={log.wishes} className="text-sm font-bold" iconClassName="size-3.5" />
+                              <WishAmount value={log.wishes} className="text-xs font-semibold" iconClassName="size-3" />
                             </div>
-                            <p className="text-[11px] text-muted-foreground font-medium">
-                              {deltaPrefix}{formatNumber(delta)} wishes
+                            <p className="mt-1 flex items-center justify-end gap-1 text-[10px] font-medium">
+                              <span className={deltaPrimogems > 0 ? 'text-accent' : deltaPrimogems < 0 ? 'text-destructive' : 'text-muted-foreground'}>
+                                {deltaPrimogems > 0 ? 'Gained' : deltaPrimogems < 0 ? 'Spent' : 'No change'}
+                              </span>
+                              {deltaPrimogems !== 0 && (
+                                <PrimogemAmount value={formatNumber(Math.abs(deltaPrimogems))} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />
+                              )}
                             </p>
                           </div>
                         </div>
@@ -585,7 +580,7 @@ function MetricCard({
 }: {
   label: string
   value: ReactNode
-  detail: string
+  detail?: string
   icon: typeof Sparkles
   accent: string
 }) {
@@ -598,7 +593,7 @@ function MetricCard({
         </span>
       </div>
       <div className="mt-3 font-display text-3xl font-bold tracking-tight">{value}</div>
-      <p className="mt-1 text-xs text-muted-foreground font-medium">{detail}</p>
+      {detail && <p className="mt-1 text-xs text-muted-foreground font-medium">{detail}</p>}
     </div>
   )
 }
