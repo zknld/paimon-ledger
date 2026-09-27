@@ -1,6 +1,6 @@
 # Paimon's Ledger
 
-**Version 1.2.0 · Alpha**
+**Version 1.3.0 · Alpha**
 
 Paimon's Ledger is a personal planner for organizing your Genshin Impact wish savings. Set goals, record Primogems and pity, and view an estimate of how many featured characters you could obtain with your resources.
 

@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { Search, Trash2, Filter } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Pencil, Search, Trash2, X } from 'lucide-react'
+import { AppDialog } from '@/components/app-dialog'
 import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { notifySidebarDataChanged, Sidebar } from '@/components/sidebar'
@@ -29,6 +30,8 @@ export default function LogsPage() {
   const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [editingLog, setEditingLog] = useState<Log | null>(null)
+  const [editError, setEditError] = useState('')
 
   useEffect(() => {
     fetchJson<Log[]>('/api/logs', 'Could not load log entries.')
@@ -45,6 +48,41 @@ export default function LogsPage() {
       return
     }
     setLogs((currentLogs) => currentLogs.filter((log) => log.id !== id))
+    notifySidebarDataChanged()
+  }
+
+  async function saveLog(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingLog) return
+
+    const form = new FormData(event.currentTarget)
+    const updatedLog = {
+      date: String(form.get('date') ?? ''),
+      version: String(form.get('version') ?? '').trim(),
+      primos: Number(form.get('primos')),
+      wishes: Number(form.get('wishes')),
+      pity: Number(form.get('pity')),
+      guaranteed: form.has('guaranteed'),
+      capturingRadianceGuaranteed: form.has('capturingRadianceGuaranteed'),
+      weaponPity: Number(form.get('weaponPity')),
+      fatePoints: Number(form.get('fatePoints')),
+      lightracePity: Number(form.get('lightracePity')),
+      lightraceFatePoints: Number(form.get('lightraceFatePoints')),
+    }
+    const response = await fetch(`/api/logs?id=${editingLog.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedLog),
+    })
+    if (!response.ok) {
+      const result = await response.json().catch(() => null)
+      setEditError(result?.error ?? 'Could not update the log entry.')
+      return
+    }
+
+    setLogs((currentLogs) => currentLogs.map((log) => log.id === editingLog.id ? { ...log, ...updatedLog } : log))
+    setEditingLog(null)
+    setEditError('')
     notifySidebarDataChanged()
   }
 
@@ -171,6 +209,14 @@ export default function LogsPage() {
                         <td className="py-3.5 text-right">
                           <button
                             type="button"
+                            onClick={() => { setEditingLog(log); setEditError('') }}
+                            aria-label={`Edit entry from ${log.date}`}
+                            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
+                          >
+                            <Pencil className="size-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => removeLog(log.id)}
                             aria-label={`Delete entry from ${log.date}`}
                             className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
@@ -191,6 +237,61 @@ export default function LogsPage() {
           </section>
         </section>
       </div>
+      {editingLog && (
+        <LogEditDialog log={editingLog} error={editError} onClose={() => { setEditingLog(null); setEditError('') }} onSubmit={saveLog} />
+      )}
     </main>
+  )
+}
+
+function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: string; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+  return (
+    <AppDialog ariaLabel={`Edit entry from ${log.date}`} onClose={onClose}>
+      <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="eyebrow">Savings log</p>
+            <h2 className="mt-2 font-display text-2xl font-semibold">Edit entry</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{log.goalName}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="icon-button"><X className="size-4" /></button>
+        </div>
+        <form onSubmit={onSubmit} className="mt-6 grid gap-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="field"><span>Date</span><input required type="date" name="date" defaultValue={log.date} /></label>
+            <label className="field"><span>Game version</span><input required name="version" defaultValue={log.version} /></label>
+          </div>
+          <section className="grid gap-4 border-t border-border pt-4">
+            <p className="eyebrow">Savings</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="field"><span>Primogems</span><input required min="0" type="number" name="primos" defaultValue={log.primos} /></label>
+              <label className="field"><span>Direct wishes</span><input required min="0" type="number" name="wishes" defaultValue={log.wishes} /></label>
+            </div>
+          </section>
+          <section className="grid gap-4 border-t border-border pt-4">
+            <p className="eyebrow">Character banner</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="field"><span>Character pity</span><input required min="0" max="89" type="number" name="pity" defaultValue={log.pity} /></label>
+              <label className="flex min-h-10 items-center gap-3 text-sm"><input type="checkbox" name="guaranteed" defaultChecked={Boolean(log.guaranteed)} className="size-4 accent-[var(--accent)]" /> 5★ guaranteed</label>
+              <label className="flex min-h-10 items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="capturingRadianceGuaranteed" defaultChecked={Boolean(log.capturingRadianceGuaranteed)} className="size-4 accent-[var(--accent)]" /> Capturing Radiance guaranteed</label>
+            </div>
+          </section>
+          <details className="border-t border-border pt-4">
+            <summary className="cursor-pointer text-sm font-semibold select-none">Weapon and Lightrace banners</summary>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="field"><span>Weapon pity</span><input required min="0" max="79" type="number" name="weaponPity" defaultValue={log.weaponPity} /></label>
+              <label className="field"><span>Weapon fate points</span><input required min="0" max="1" type="number" name="fatePoints" defaultValue={log.fatePoints} /></label>
+              <label className="field"><span>Lightrace pity</span><input required min="0" max="89" type="number" name="lightracePity" defaultValue={log.lightracePity} /></label>
+              <label className="field"><span>Lightrace fate points</span><input required min="0" max="1" type="number" name="lightraceFatePoints" defaultValue={log.lightraceFatePoints} /></label>
+            </div>
+          </details>
+          {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+          <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col-reverse gap-2 border-t border-border bg-card/95 px-6 py-4 sm:flex-row sm:justify-end">
+            <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted">Cancel</button>
+            <button type="submit" className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground">Save changes</button>
+          </div>
+        </form>
+      </div>
+    </AppDialog>
   )
 }

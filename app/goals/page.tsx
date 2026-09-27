@@ -158,7 +158,7 @@ export default function GoalsPage() {
             <button onClick={() => { setEditingGoal(null); setShowGoalForm(true) }} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-sm hover:-translate-y-0.5"><Plus className="size-4" /> New goal</button>
           </header>
 
-          {error && <div className="mt-6 flex items-center justify-between rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive"><span>{error}</span><button onClick={() => setError('')} aria-label="Close"><X className="size-4" /></button></div>}
+          {error && !showGoalForm && <div className="mt-6 flex items-center justify-between rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive"><span>{error}</span><button onClick={() => setError('')} aria-label="Close"><X className="size-4" /></button></div>}
 
           {goals.length === 0 ? <section className="panel mt-8 px-6 py-16 text-center"><div className="mx-auto grid size-14 place-items-center rounded-2xl bg-accent/10 text-accent"><Flag className="size-6" /></div><h2 className="mt-5 font-display text-2xl font-semibold">No goals yet</h2><p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">Create a goal to start collecting log entries and tracking the characters you want.</p><button onClick={() => setShowGoalForm(true)} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground"><Plus className="size-4" /> Create your first goal</button></section> : <div className="mt-8 grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
             <section className="grid content-start gap-3">
@@ -168,7 +168,7 @@ export default function GoalsPage() {
           </div>}
         </section>
       </div>
-      {showGoalForm && <GoalForm goal={editingGoal} onClose={() => { setShowGoalForm(false); setEditingGoal(null) }} onSubmit={saveGoal} />}
+      {showGoalForm && <GoalForm goal={editingGoal} error={error} onClose={() => { setShowGoalForm(false); setEditingGoal(null); setError('') }} onSubmit={saveGoal} />}
     </main>
   )
 }
@@ -225,7 +225,7 @@ function GoalCard({ goal, selected, onSelect, onEdit, onActivate, onDelete }: { 
   )
 }
 
-function GoalForm({ goal, onClose, onSubmit }: { goal: Goal | null; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+function GoalForm({ goal, error, onClose, onSubmit }: { goal: Goal | null; error: string; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const [characters, setCharacters] = useState(goal?.characters.map((character) => ({ name: character.name, currentConstellations: character.currentConstellations === null ? '' : String(character.currentConstellations), constellations: String(character.constellations), releaseVersion: character.releaseVersion ?? '' })) ?? [])
   const [draft, setDraft] = useState({ name: '', currentConstellations: '', constellations: '0', releaseVersion: '' })
   const [targetWishes, setTargetWishes] = useState(goal?.targetWishes ? String(goal.targetWishes) : '')
@@ -241,55 +241,58 @@ function GoalForm({ goal, onClose, onSubmit }: { goal: Goal | null; onClose: () 
 
   return (
     <AppDialog ariaLabel={goal ? `Edit goal ${goal.name}` : 'New goal'} onClose={onClose}>
-      <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl">
-        <div className="flex items-start justify-between">
+      <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
           <div>
             <p className="eyebrow">{goal ? 'Edit goal' : 'New goal'}</p>
             <h2 className="mt-2 font-display text-2xl font-semibold">{goal ? 'Update your goal' : 'Set your goal'}</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="icon-button"><X className="size-4" /></button>
         </div>
-        <form onSubmit={onSubmit} className="mt-6">
+        <form onSubmit={onSubmit} className="mt-6 grid gap-6">
           <input type="hidden" name="characters" value={JSON.stringify(characters)} />
-          <div className="grid gap-4">
-            <label className="field"><span>Goal name</span><input required name="name" defaultValue={goal?.name ?? ''} placeholder="e.g. Columbina C3" /></label>
-            <label className="field"><span>Wish target <span className="font-normal text-muted-foreground">(expected estimate; editable)</span></span><input required min="1" type="number" name="targetWishes" value={targetWishes} onChange={(event) => { setTargetEdited(true); setTargetWishes(event.target.value) }} placeholder="Add characters to calculate this" /></label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="field"><span>Target weapon (optional)</span><input name="targetWeaponName" defaultValue={goal?.targetWeaponName ?? ''} placeholder="Chosen 5-star weapon" /></label>
-              <label className="field"><span>Target weapon copies</span><input min="0" type="number" name="targetWeaponCopies" defaultValue={goal?.targetWeaponCopies ?? 0} /></label>
+          <section className="grid gap-4">
+            <p className="eyebrow">Goal details</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="field sm:col-span-2"><span>Goal name</span><input required name="name" defaultValue={goal?.name ?? ''} placeholder="e.g. Columbina C3" /></label>
+              <label className="field"><span>Wish target</span><input required min="1" type="number" name="targetWishes" value={targetWishes} onChange={(event) => { setTargetEdited(true); setTargetWishes(event.target.value) }} /></label>
+              <VersionPicker name="targetVersion" label="Target version" initialValue={goal?.targetVersion ?? ''} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="field"><span>Lightrace / Chronicled item</span><input name="targetLightraceName" defaultValue={goal?.targetLightraceName ?? ''} placeholder="Designated 5-star item" /></label>
+          </section>
+          <section className="grid gap-4 border-t border-border pt-5">
+            <p className="eyebrow">Additional targets</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="field"><span>Target weapon</span><input name="targetWeaponName" defaultValue={goal?.targetWeaponName ?? ''} placeholder="Optional" /></label>
+              <label className="field"><span>Weapon copies</span><input min="0" type="number" name="targetWeaponCopies" defaultValue={goal?.targetWeaponCopies ?? 0} /></label>
+              <label className="field"><span>Lightrace / Chronicled item</span><input name="targetLightraceName" defaultValue={goal?.targetLightraceName ?? ''} placeholder="Optional" /></label>
               <label className="field"><span>Designated item copies</span><input min="0" type="number" name="targetLightraceCopies" defaultValue={goal?.targetLightraceCopies ?? 0} /></label>
             </div>
-            <VersionPicker name="targetVersion" label="Target version" initialValue={goal?.targetVersion ?? ''} />
-          </div>
-          <div className="mt-6 rounded-xl border border-border bg-muted/30 p-4">
-            <div className="flex items-center justify-between">
+          </section>
+          <section className="grid gap-4 border-t border-border pt-5">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-sm font-semibold">Characters in this goal</p>
-                <p className="mt-1 text-xs text-muted-foreground">Expected-cost estimate; soft pity is community-modeled.</p>
+                <p className="text-sm font-semibold">Characters</p>
+                <p className="mt-1 text-xs text-muted-foreground">{characters.length} added to this goal</p>
               </div>
-              <span className="rounded-full bg-background px-2.5 py-1 text-xs font-medium">{characters.length}</span>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <input className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-sm sm:col-span-2" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Character" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="field sm:col-span-2"><span>Character name</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="Name" /></label>
               <div className="min-w-0 sm:col-span-2">
                 <CharacterConstellationFields currentValue={draft.currentConstellations} targetValue={draft.constellations} onCurrentChange={(currentConstellations) => setDraft({ ...draft, currentConstellations })} onTargetChange={(constellations) => setDraft({ ...draft, constellations })} compact />
               </div>
               <VersionPicker name="draftReleaseVersion" label="Version" initialValue={draft.releaseVersion} compact onValueChange={(value) => setDraft({ ...draft, releaseVersion: value })} />
-              <button type="button" onClick={addCharacter} className="inline-flex h-10 self-end items-center justify-center rounded-lg bg-secondary px-3 text-sm font-medium hover:bg-secondary/80"><Plus className="mr-1 size-4" /> Add</button>
+              <button type="button" onClick={addCharacter} disabled={!draft.name.trim()} className="inline-flex h-10 items-center justify-center gap-2 self-end rounded-lg border border-border bg-secondary px-3 text-sm font-medium hover:bg-secondary/80 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="size-4" /> Add character</button>
             </div>
-            {characters.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{characters.map((character, index) => (
-              <span key={`${character.name}-${index}`} className="inline-flex items-center gap-2 rounded-lg bg-background px-3 py-2 text-xs">
-                <span className="font-medium">{character.name}</span>
-                <span className="text-muted-foreground">{character.currentConstellations === '' ? 'Unowned' : `C${character.currentConstellations}`} → C{character.constellations} · {calculateCharacterWishEstimate(Number(character.constellations), character.currentConstellations === '' ? null : Number(character.currentConstellations))} expected wishes · {character.releaseVersion || 'Unknown version'}</span>
-                <button type="button" onClick={() => { const nextCharacters = characters.filter((_, itemIndex) => itemIndex !== index); setCharacters(nextCharacters); if (!targetEdited) setTargetWishes(nextCharacters.length ? String(nextCharacters.reduce((total, item) => total + calculateCharacterWishEstimate(Number(item.constellations), item.currentConstellations === '' ? null : Number(item.currentConstellations)), 0)) : '') }} aria-label={`Delete ${character.name}`}><span className="text-muted-foreground hover:text-destructive">×</span></button>
-              </span>
-            ))}</div>}
-          </div>
-          <div className="mt-6 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="rounded-lg px-4 py-2.5 text-sm text-muted-foreground hover:bg-muted">Cancel</button>
+            {characters.length > 0 && <ul className="grid max-h-48 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">{characters.map((character, index) => (
+              <li key={`${character.name}-${index}`} className="flex min-w-0 items-start justify-between gap-3 border-b border-border/70 py-2">
+                <div className="min-w-0"><p className="break-words text-sm font-medium">{character.name}</p><p className="mt-1 text-xs text-muted-foreground">{character.currentConstellations === '' ? 'Not owned' : `C${character.currentConstellations}`} → C{character.constellations} · {character.releaseVersion || 'Unknown version'} · {calculateCharacterWishEstimate(Number(character.constellations), character.currentConstellations === '' ? null : Number(character.currentConstellations))} wishes</p></div>
+                <button type="button" onClick={() => { const nextCharacters = characters.filter((_, itemIndex) => itemIndex !== index); setCharacters(nextCharacters); if (!targetEdited) setTargetWishes(nextCharacters.length ? String(nextCharacters.reduce((total, item) => total + calculateCharacterWishEstimate(Number(item.constellations), item.currentConstellations === '' ? null : Number(item.currentConstellations)), 0)) : '') }} aria-label={`Delete ${character.name}`} className="icon-button size-8 shrink-0"><X className="size-3.5" /></button>
+              </li>
+            ))}</ul>}
+          </section>
+          {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+          <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col-reverse gap-2 border-t border-border bg-card/95 px-6 py-4 sm:flex-row sm:justify-end">
+            <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted">Cancel</button>
             <button type="submit" className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground">{goal ? 'Save changes' : 'Create goal'}</button>
           </div>
         </form>

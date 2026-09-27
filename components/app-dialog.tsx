@@ -29,7 +29,7 @@ export function AppDialog({ ariaLabel, onClose, children }: AppDialogProps) {
         event.preventDefault()
         onClose()
       }}
-      className="fixed inset-0 z-20 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none overflow-y-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-foreground/20 backdrop:backdrop-blur-sm"
+      className="fixed inset-0 z-20 m-auto flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none justify-center overflow-y-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-foreground/20 backdrop:backdrop-blur-sm"
     >
       {children}
     </dialog>

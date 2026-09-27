@@ -64,6 +64,7 @@ export default function Page() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [showLogForm, setShowLogForm] = useState(false)
+  const [logFormError, setLogFormError] = useState('')
   const [primos, setPrimos] = useState('')
   const [wishes, setWishes] = useState('')
   const [pity, setPity] = useState('')
@@ -171,13 +172,14 @@ export default function Page() {
     setFatePoints(String(current.fatePoints))
     setLightracePity(String(current.lightracePity))
     setLightraceFatePoints(String(current.lightraceFatePoints))
+    setLogFormError('')
     setShowLogForm(true)
   }
 
   async function addLog(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!activeGoal) return
-    setError('')
+    setLogFormError('')
     const response = await fetch('/api/logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -197,7 +199,7 @@ export default function Page() {
       }),
     })
     if (!response.ok) {
-      setError((await response.json()).error ?? 'Could not save the log entry.')
+      setLogFormError((await response.json()).error ?? 'Could not save the log entry.')
       return
     }
     const log = await response.json() as Log
@@ -545,6 +547,7 @@ export default function Page() {
         <LogForm
           onSubmit={addLog}
           onClose={() => setShowLogForm(false)}
+          error={logFormError}
           date={logDate}
           setDate={setLogDate}
           primos={primos}
@@ -836,6 +839,7 @@ function EmptyPanel({ text }: { text: string }) {
 type LogFormProps = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onClose: () => void
+  error: string
   date: string
   setDate: (value: string) => void
   primos: string
@@ -861,6 +865,7 @@ type LogFormProps = {
 function LogForm({
   onSubmit,
   onClose,
+  error,
   date,
   setDate,
   primos,
@@ -884,101 +889,82 @@ function LogForm({
 }: LogFormProps) {
   return (
     <Modal title="Log Savings" eyebrow="Daily Entry" onClose={onClose}>
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="mt-6 grid gap-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="field sm:col-span-2">
-            <span>Entry Date</span>
+          <label className="field">
+            <span>Entry date</span>
             <input required type="date" value={date} onChange={(event) => setDate(event.target.value)} />
           </label>
-          <label className="field">
-            <span className="inline-flex items-center gap-1.5">
-              Primogems
-              <img src="/assets/primogem.png" alt="" aria-hidden="true" className="block size-4 object-contain" />
-            </span>
-            <input required min="0" type="number" value={primos} onChange={(event) => setPrimos(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>Direct Wishes</span>
-            <input required min="0" type="number" value={wishes} onChange={(event) => setWishes(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>Character Pity</span>
-            <input required min="0" max="89" type="number" value={pity} onChange={(event) => setPity(event.target.value)} />
-          </label>
-          <label className="flex items-center gap-3 self-end pb-2 text-sm font-semibold cursor-pointer">
-            <input
-              type="checkbox"
-              checked={guaranteed}
-              onChange={(event) => setGuaranteed(event.target.checked)}
-              className="size-4 accent-[var(--accent)] rounded"
-            />
-            5★ Guaranteed
-          </label>
+          <div className="field">
+            <span>Game version</span>
+            <div className="flex h-10 items-center rounded-lg border border-border bg-muted/40 px-3 text-sm">{getVersionLabel(currentVersion)}</div>
+          </div>
         </div>
 
-        <details className="rounded-xl border border-border/80 bg-muted/20 p-4">
-          <summary className="cursor-pointer text-sm font-semibold select-none">Advanced Banner States</summary>
+        <section className="grid gap-3 border-t border-border pt-4">
+          <p className="eyebrow">Savings</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="field">
+              <span className="inline-flex items-center gap-1.5">Primogems <img src="/assets/primogem.png" alt="" aria-hidden="true" className="block size-4 object-contain" /></span>
+              <input required min="0" type="number" value={primos} onChange={(event) => setPrimos(event.target.value)} />
+            </label>
+            <label className="field">
+              <span>Direct wishes</span>
+              <input required min="0" type="number" value={wishes} onChange={(event) => setWishes(event.target.value)} />
+            </label>
+          </div>
+        </section>
+
+        <section className="grid gap-3 border-t border-border pt-4">
+          <p className="eyebrow">Character banner</p>
+          <div className="grid items-end gap-4 sm:grid-cols-2">
+            <label className="field">
+              <span>Character pity</span>
+              <input required min="0" max="89" type="number" value={pity} onChange={(event) => setPity(event.target.value)} />
+            </label>
+            <label className="flex min-h-10 items-center gap-3 text-sm font-semibold">
+              <input type="checkbox" checked={guaranteed} onChange={(event) => setGuaranteed(event.target.checked)} className="size-4 accent-[var(--accent)]" />
+              5★ guaranteed
+            </label>
+          </div>
+        </section>
+
+        <details className="border-t border-border pt-4">
+          <summary className="cursor-pointer text-sm font-semibold select-none">Weapon and Lightrace banners</summary>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="flex items-start gap-3 text-sm sm:col-span-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={capturingRadianceGuaranteed}
-                onChange={(event) => setCapturingRadianceGuaranteed(event.target.checked)}
-                className="mt-0.5 size-4 accent-[var(--accent)] rounded"
-              />
-              <span>
-                <span className="font-semibold">Capturing Radiance Guaranteed</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Enable only if current account state guarantees Radiance drop.
-                </span>
-              </span>
-            </label>
-
+            <label className="field"><span>Weapon pity</span><input min="0" max="79" type="number" value={weaponPity} onChange={(event) => setWeaponPity(event.target.value)} /></label>
             <label className="field">
-              <span>Weapon Pity</span>
-              <input min="0" max="79" type="number" value={weaponPity} onChange={(event) => setWeaponPity(event.target.value)} />
-            </label>
-            <label className="field">
-              <span>Weapon Fate Points</span>
-              <select
-                value={fatePoints}
-                onChange={(event) => setFatePoints(event.target.value)}
-                className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
-              >
-                <option value="0">0 Points</option>
-                <option value="1">1 · Guaranteed</option>
+              <span>Weapon fate points</span>
+              <select value={fatePoints} onChange={(event) => setFatePoints(event.target.value)}>
+                <option value="0">0 points</option><option value="1">1 · Guaranteed</option>
               </select>
             </label>
-
+            <label className="field"><span>Lightrace pity</span><input min="0" max="89" type="number" value={lightracePity} onChange={(event) => setLightracePity(event.target.value)} /></label>
             <label className="field">
-              <span>Lightrace / Chronicled Pity</span>
-              <input min="0" max="89" type="number" value={lightracePity} onChange={(event) => setLightracePity(event.target.value)} />
-            </label>
-            <label className="field">
-              <span>Lightrace Fate Points</span>
-              <select
-                value={lightraceFatePoints}
-                onChange={(event) => setLightraceFatePoints(event.target.value)}
-                className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
-              >
-                <option value="0">0 Points</option>
-                <option value="1">1 · Guaranteed</option>
+              <span>Lightrace fate points</span>
+              <select value={lightraceFatePoints} onChange={(event) => setLightraceFatePoints(event.target.value)}>
+                <option value="0">0 points</option><option value="1">1 · Guaranteed</option>
               </select>
+            </label>
+            <label className="flex items-start gap-3 text-sm sm:col-span-2">
+              <input type="checkbox" checked={capturingRadianceGuaranteed} onChange={(event) => setCapturingRadianceGuaranteed(event.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
+              <span><span className="font-semibold">Capturing Radiance guaranteed</span><span className="mt-0.5 block text-xs text-muted-foreground">Enable only when your account state guarantees a Radiance drop.</span></span>
             </label>
           </div>
         </details>
 
-        <div className="flex justify-end gap-2 pt-2">
+        {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+        <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col-reverse gap-2 border-t border-border bg-card/95 px-6 py-4 sm:flex-row sm:justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl px-4 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted"
+            className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-transform hover:-translate-y-0.5"
+            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
           >
             Save Entry
           </button>
@@ -991,7 +977,7 @@ function LogForm({
 function Modal({ eyebrow, title, onClose, children }: { eyebrow: string; title: string; onClose: () => void; children: ReactNode }) {
   return (
     <AppDialog ariaLabel={`${eyebrow}: ${title}`} onClose={onClose}>
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl backdrop-blur-md">
+      <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl backdrop-blur-md">
         <div className="flex items-start justify-between">
           <div>
             <p className="eyebrow">{eyebrow}</p>

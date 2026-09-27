@@ -62,6 +62,49 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PATCH(request: Request) {
+  const logId = Number(new URL(request.url).searchParams.get('id'))
+  const body = await request.json().catch(() => null)
+  const date = typeof body?.date === 'string' ? body.date : ''
+  const version = typeof body?.version === 'string' ? body.version.trim() : ''
+  const primos = Number(body?.primos)
+  const wishes = Number(body?.wishes)
+  const pity = Number(body?.pity)
+  const guaranteed = body?.guaranteed ? 1 : 0
+  const capturingRadianceGuaranteed = body?.capturingRadianceGuaranteed ? 1 : 0
+  const weaponPity = Number(body?.weaponPity)
+  const fatePoints = Number(body?.fatePoints)
+  const lightracePity = Number(body?.lightracePity)
+  const lightraceFatePoints = Number(body?.lightraceFatePoints)
+
+  if (!Number.isInteger(logId) || logId <= 0) {
+    return NextResponse.json({ error: 'A valid log entry ID is required.' }, { status: 400 })
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
+    return NextResponse.json({ error: 'The log entry contains invalid data.' }, { status: 400 })
+  }
+
+  const existingLog = db.prepare('SELECT id FROM daily_logs WHERE id = ?').get(logId)
+  if (!existingLog) return NextResponse.json({ error: 'Log entry not found.' }, { status: 404 })
+
+  try {
+    db.prepare(`
+      UPDATE daily_logs
+      SET log_date = ?, game_version = ?, primogems = ?, direct_wishes = ?, pity = ?,
+        guaranteed = ?, capturing_radiance_guaranteed = ?, weapon_pity = ?, fate_points = ?,
+        lightrace_pity = ?, lightrace_fate_points = ?
+      WHERE id = ?
+    `).run(date, version, primos, wishes, pity, guaranteed, capturingRadianceGuaranteed, weaponPity, fatePoints, lightracePity, lightraceFatePoints, logId)
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
+      return NextResponse.json({ error: 'A log entry already exists for this goal on that date.' }, { status: 409 })
+    }
+    throw error
+  }
+
+  return new NextResponse(null, { status: 204 })
+}
+
 export async function DELETE(request: Request) {
   const logId = Number(new URL(request.url).searchParams.get('id'))
 

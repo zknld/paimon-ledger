@@ -21,7 +21,7 @@ body { @apply bg-background text-foreground; font-family: var(--font-montserrat)
 .metric-icon { @apply grid size-8 place-items-center rounded-lg; }
 :root { --metric-orange-bg: #fff0e9; --metric-orange-fg: #c56047; --metric-purple-bg: #f0eafa; --metric-purple-fg: #8361b5; --metric-blue-bg: #e9f0f8; --metric-blue-fg: #5f82ab; --metric-green-bg: #e7f2eb; --metric-green-fg: #5d936f; }
 .metric-orange { background-color: var(--metric-orange-bg); color: var(--metric-orange-fg); } .metric-purple { background-color: var(--metric-purple-bg); color: var(--metric-purple-fg); } .metric-blue { background-color: var(--metric-blue-bg); color: var(--metric-blue-fg); } .metric-green { background-color: var(--metric-green-bg); color: var(--metric-green-fg); }
-.field { @apply flex flex-col gap-2 text-xs font-medium; } .field input { @apply h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring; }
+.field { @apply flex min-w-0 flex-col gap-2 text-xs font-medium; } .field input, .field select { @apply h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring; }
 .chart-grid { background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% 25%; opacity: .55; }
 .chart-point { @apply absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-card shadow-sm; cursor: help; }
 .chart-point::before { content: ''; position: absolute; inset: -6px; }
