@@ -143,10 +143,10 @@ export function calculateAverageDailyWishChange(logs: Array<{ date: string; prim
 }
 
 export function calculateAverageDailyPrimogemChange(logs: Array<{ date: string; primogems: number }>) {
-  if (logs.length < 2) return null
+  if (logs.length < 3) return null
 
   const chronologicalLogs = [...logs].sort((left, right) => left.date.localeCompare(right.date))
-  const first = chronologicalLogs[0]
+  const first = chronologicalLogs[1]
   const latest = chronologicalLogs[chronologicalLogs.length - 1]
   const elapsedDays = (Date.parse(`${latest.date}T00:00:00Z`) - Date.parse(`${first.date}T00:00:00Z`)) / 86_400_000
   if (!Number.isFinite(elapsedDays) || elapsedDays <= 0) return null

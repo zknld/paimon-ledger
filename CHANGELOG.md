@@ -5,6 +5,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 See the detailed release notes for each version:
 
+- [1.3.1B](.changelog/1.3.0A.md)
 - [1.3.0A](.changelog/1.3.0A.md)
 - [1.2.1A](.changelog/1.2.1A.md)
 - [1.2.0A](.changelog/1.2.0A.md)

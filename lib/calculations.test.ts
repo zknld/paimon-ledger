@@ -31,7 +31,8 @@ test('calculates daily wish-equivalent change from dated snapshots', () => {
 
 test('calculates daily primogem change without counting direct wishes', () => {
   const snapshots = [
-    { date: '2026-09-22', primogems: 1920 },
+    { date: '2026-09-22', primogems: 2240 },
+    { date: '2026-09-21', primogems: 2080 },
     { date: '2026-09-20', primogems: 1600 },
   ]
 
@@ -40,11 +41,23 @@ test('calculates daily primogem change without counting direct wishes', () => {
 
 test('returns negative daily primogem change when the balance decreases', () => {
   const snapshots = [
-    { date: '2026-09-22', primogems: 1600 },
+    { date: '2026-09-22', primogems: 800 },
+    { date: '2026-09-21', primogems: 1600 },
     { date: '2026-09-20', primogems: 3200 },
   ]
 
   assert.equal(calculateAverageDailyPrimogemChange(snapshots), -800)
+})
+
+test('ignores the first primogem snapshot when calculating the daily average', () => {
+  const snapshots = [
+    { date: '2026-09-20', primogems: 10000 },
+    { date: '2026-09-21', primogems: 1920 },
+    { date: '2026-09-22', primogems: 1760 },
+    { date: '2026-09-23', primogems: 1600 },
+  ]
+
+  assert.equal(calculateAverageDailyPrimogemChange(snapshots), -160)
 })
 
 test('returns negative daily change when the resource total decreases', () => {
