@@ -8,6 +8,7 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
+  Sword,
   TrendingUp,
   WalletCards,
   Zap,
@@ -19,7 +20,7 @@ import { WishAmount } from '@/components/wish-amount'
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
 import { currentVersion, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, type TargetVersionTiming } from '@/lib/versions'
-import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost } from '@/lib/calculations'
+import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateWeaponGuaranteedCost } from '@/lib/calculations'
 import { getWin50Percent, hasPersonalGachaStats, type UserProfileSettings } from '@/lib/user-profile'
 
 type Goal = {
@@ -27,10 +28,9 @@ type Goal = {
   name: string
   targetWishes: number
   targetCharacterCopies: number
+  capturingRadianceCounter: number
   targetWeaponCopies: number
   targetWeaponName: string | null
-  targetLightraceCopies: number
-  targetLightraceName: string | null
   targetVersion: string | null
   status: 'active' | 'archived' | 'completed'
 }
@@ -48,8 +48,6 @@ type Log = {
   capturingRadianceGuaranteed: boolean
   weaponPity: number
   fatePoints: number
-  lightracePity: number
-  lightraceFatePoints: number
 }
 
 function formatNumber(value: number) {
@@ -72,8 +70,6 @@ export default function Page() {
   const [capturingRadianceGuaranteed, setCapturingRadianceGuaranteed] = useState(false)
   const [weaponPity, setWeaponPity] = useState('0')
   const [fatePoints, setFatePoints] = useState('0')
-  const [lightracePity, setLightracePity] = useState('0')
-  const [lightraceFatePoints, setLightraceFatePoints] = useState('0')
   const [logDate, setLogDate] = useState(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
 
   useEffect(() => {
@@ -102,7 +98,7 @@ export default function Page() {
       .catch(() => setError('Could not load logs for this goal.'))
   }, [activeGoal])
 
-  const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceGuaranteed: false, weaponPity: 0, fatePoints: 0, lightracePity: 0, lightraceFatePoints: 0 }
+  const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceGuaranteed: false, weaponPity: 0, fatePoints: 0 }
   const todayLabel = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(new Date())
   const available = Math.floor(current.primos / 160) + current.wishes
   const usesPersonalCharacterStats = userProfile ? hasPersonalGachaStats(userProfile.characterStats) : false
@@ -112,6 +108,7 @@ export default function Page() {
     characterPity: current.pity,
     characterGuaranteed: current.guaranteed,
     capturingRadianceGuaranteed: current.capturingRadianceGuaranteed,
+    capturingRadianceCounter: activeGoal?.capturingRadianceCounter,
     targetCharacterCopies: activeGoal?.targetCharacterCopies ?? 0,
     characterProfile: userProfile && usesPersonalCharacterStats
       ? {
@@ -170,8 +167,6 @@ export default function Page() {
     setCapturingRadianceGuaranteed(current.capturingRadianceGuaranteed)
     setWeaponPity(String(current.weaponPity))
     setFatePoints(String(current.fatePoints))
-    setLightracePity(String(current.lightracePity))
-    setLightraceFatePoints(String(current.lightraceFatePoints))
     setLogFormError('')
     setShowLogForm(true)
   }
@@ -194,8 +189,6 @@ export default function Page() {
         capturingRadianceGuaranteed,
         weaponPity: Number(weaponPity),
         fatePoints: Number(fatePoints),
-        lightracePity: Number(lightracePity),
-        lightraceFatePoints: Number(lightraceFatePoints),
       }),
     })
     if (!response.ok) {
@@ -249,6 +242,8 @@ export default function Page() {
     )
   }
 
+  const hasWeaponTarget = activeGoal.targetWeaponCopies > 0
+
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
@@ -256,7 +251,7 @@ export default function Page() {
 
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           {/* Main Header */}
-          <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-muted/40 px-3 py-1 text-xs text-muted-foreground">
                 <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -271,11 +266,8 @@ export default function Page() {
                 Track your accumulation pace and banner readiness in real time.
               </p>
             </div>
-          </header>
 
-          {/* Goal Selector & Quick Actions */}
-          <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-5">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <label className="sr-only" htmlFor="dashboard-goal">
                 Selected goal
               </label>
@@ -286,7 +278,7 @@ export default function Page() {
                   const goal = goals.find((item) => item.id === Number(event.target.value))
                   if (goal) setActiveGoal(goal)
                 }}
-                className="h-10 min-w-[210px] max-w-[280px] rounded-xl border border-border/80 bg-card px-3.5 text-sm font-semibold shadow-sm outline-none transition-all hover:border-accent/40 focus:ring-2 focus:ring-accent/20"
+                className="h-10 min-w-[210px] max-w-[280px] truncate rounded-xl border border-border/80 bg-card px-3.5 text-sm font-semibold shadow-sm outline-none transition-all hover:border-accent/40 focus:ring-2 focus:ring-accent/20"
               >
                 <optgroup label="Active Goals">
                   {goals
@@ -307,18 +299,17 @@ export default function Page() {
                     ))}
                 </optgroup>
               </select>
+              <button
+                onClick={openLogForm}
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:-translate-y-0.5 active:translate-y-0"
+              >
+                <Plus className="size-4" /> Log today
+              </button>
             </div>
-
-            <button
-              onClick={openLogForm}
-              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:-translate-y-0.5 active:translate-y-0"
-            >
-              <Plus className="size-4" /> Log today
-            </button>
-          </div>
+          </header>
 
           {/* Top KPI Metrics Grid */}
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard
               label="Available Wishes"
               value={<WishAmount value={available} iconClassName="size-6" />}
@@ -328,7 +319,7 @@ export default function Page() {
             <MetricCard
               label="Primogems"
               value={<PrimogemAmount value={current.primos} iconClassName="size-6" />}
-              detail={`+ ${current.wishes} direct wishes`}
+              detail={`+ ${current.wishes} Intertwined Fate${current.wishes === 1 ? '' : 's'}`}
               icon={Sparkles}
               accent="purple"
             />
@@ -342,15 +333,15 @@ export default function Page() {
             <MetricCard
               label="Daily Pace"
               value={averageDailyPrimogemGain === null ? '—' : <PrimogemAmount value={formatNumber(Math.abs(averageDailyPrimogemGain))} iconClassName="size-6" />}
-              detail={averageDailyPrimogemGain === null ? 'Requires logs on different dates' : averageDailyPrimogemGain > 0 ? 'Primogems gained per day' : averageDailyPrimogemGain < 0 ? 'Primogems spent per day' : 'No primogem change per day'}
+              detail={averageDailyPrimogemGain === null ? 'Requires logs on different dates' : averageDailyPrimogemGain > 0 ? 'Average primogems gained per day' : averageDailyPrimogemGain < 0 ? 'Average primogems spent per day' : 'No average primogem change per day'}
               icon={TrendingUp}
               accent="green"
             />
           </div>
 
-          {/* Progress & Goal Outlook */}
-          <div className="mt-4 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
-            <section className="panel p-6 sm:p-7 flex flex-col justify-between border-border/80 bg-card/60 backdrop-blur-sm">
+          {/* Row 1: Goal Progress + Character Forecast */}
+          <div className="mt-4 grid items-stretch gap-4 xl:grid-cols-[1.5fr_1fr]">
+            <section className="panel flex flex-col justify-between border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
               <div>
                 <div className="flex items-center justify-between">
                   <p className="eyebrow">Goal Progress</p>
@@ -362,7 +353,7 @@ export default function Page() {
               </div>
 
               <div className="my-6">
-                <div className="flex items-baseline justify-between">
+                <div className="flex items-baseline justify-between gap-3">
                   <div className="flex items-baseline gap-2">
                     <span className="font-display text-5xl font-bold tracking-tight">{available}</span>
                     <span className="text-sm font-medium text-muted-foreground">/ {activeGoal.targetWishes} wishes</span>
@@ -375,7 +366,7 @@ export default function Page() {
 
                 <div className="mt-4 h-3.5 overflow-hidden rounded-full bg-muted/60 p-0.5 ring-1 ring-border/40">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-accent via-amber-400 to-yellow-300 transition-all duration-500 shadow-sm"
+                    className="h-full rounded-full bg-gradient-to-r from-accent via-amber-400 to-yellow-300 shadow-sm transition-all duration-500"
                     style={{ width: `${progress}%` }}
                   />
                 </div>
@@ -384,52 +375,46 @@ export default function Page() {
               {activeGoal.targetVersion && <TargetVersionCountdown targetVersion={activeGoal.targetVersion} />}
             </section>
 
-            <ProjectionCard projection={projection} usesPersonalProfile={usesPersonalCharacterStats} />
+            <ProjectionCard
+              projection={projection}
+              usesPersonalProfile={usesPersonalCharacterStats}
+              capturingRadianceCounter={activeGoal.capturingRadianceCounter}
+            />
           </div>
 
-          {/* Optional Weapon / Lightrace Cards */}
-          {(activeGoal.targetWeaponCopies > 0 || activeGoal.targetLightraceCopies > 0) && (
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              {activeGoal.targetWeaponCopies > 0 && (
-                <WeaponProjectionCard
-                  projection={calculateWeaponGuaranteedCost({
-                    weaponPity: current.weaponPity,
-                    fatePoints: current.fatePoints,
-                    targetCopies: activeGoal.targetWeaponCopies,
-                    availableWishes: available,
-                  })}
-                  weaponName={activeGoal.targetWeaponName}
-                />
-              )}
-              {activeGoal.targetLightraceCopies > 0 && (
-                <LightraceProjectionCard
-                  projection={calculateLightraceProjection({
-                    pity: current.lightracePity,
-                    fatePoints: current.lightraceFatePoints,
-                    targetCopies: activeGoal.targetLightraceCopies,
-                    availableWishes: available,
-                  })}
-                  itemName={activeGoal.targetLightraceName}
-                />
-              )}
-            </div>
+          {/* Row 2: Weapon Plan — full width (only if the goal tracks a weapon) */}
+          {hasWeaponTarget && (
+            <WeaponProjectionCard
+              projection={calculateWeaponGuaranteedCost({
+                weaponPity: current.weaponPity,
+                fatePoints: current.fatePoints,
+                targetCopies: activeGoal.targetWeaponCopies,
+                availableWishes: available,
+              })}
+              weaponName={activeGoal.targetWeaponName}
+              currentWeaponPity={current.weaponPity}
+              currentFatePoints={current.fatePoints}
+            />
           )}
 
-          {/* Chart & Activity Feed */}
-          <div className="mt-4 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
-            <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm">
+          {/* Row 3: Growth Chart — full width */}
+          <section className="panel mt-4 border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
+            <div className="flex items-center justify-between">
               <div>
                 <p className="eyebrow">Wish History</p>
                 <h2 className="mt-1 font-display text-xl font-bold">Accumulation Trend</h2>
               </div>
-              {logs.length > 1 ? (
-                <GrowthChart points={chartPoints} />
-              ) : (
-                <EmptyPanel text="Log at least two entries to unlock your wish growth chart over time." />
-              )}
-            </section>
+            </div>
+            {logs.length > 1 ? (
+              <GrowthChart points={chartPoints} />
+            ) : (
+              <EmptyPanel text="Log at least two entries to unlock your wish growth chart over time." />
+            )}
+          </section>
 
-            <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm flex flex-col justify-between">
+          {/* Row 4: Recent Entries + Version Roadmap */}
+          <div className="mt-4 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+            <section className="panel order-2 flex flex-col justify-between border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:order-2 sm:p-7 xl:order-2">
               <div>
                 <div className="flex items-center justify-between">
                   <div>
@@ -447,6 +432,10 @@ export default function Page() {
                       const previousLog = logs[index + 1] ?? null
                       const previousPrimogems = previousLog?.primos ?? 0
                       const deltaPrimogems = log.primos - previousPrimogems
+                      const deltaWishes = log.wishes - (previousLog?.wishes ?? 0)
+                      const gainedPrimogems = Math.max(0, deltaPrimogems)
+                      const gainedWishes = Math.max(0, deltaWishes)
+                      const hasGains = gainedPrimogems > 0 || gainedWishes > 0
 
                       return (
                         <div key={log.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
@@ -466,12 +455,14 @@ export default function Page() {
                               <WishAmount value={log.wishes} className="text-xs font-semibold" iconClassName="size-3" />
                             </div>
                             <p className="mt-1 flex items-center justify-end gap-1 text-[10px] font-medium">
-                              <span className={deltaPrimogems > 0 ? 'text-accent' : deltaPrimogems < 0 ? 'text-destructive' : 'text-muted-foreground'}>
-                                {deltaPrimogems > 0 ? 'Gained' : deltaPrimogems < 0 ? 'Spent' : 'No change'}
+                              <span className={`${hasGains ? 'text-accent mr-1' : deltaPrimogems < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                                {hasGains ? 'Gained:' : deltaPrimogems < 0 ? 'Spent' : 'No change'}
                               </span>
-                              {deltaPrimogems !== 0 && (
-                                <PrimogemAmount value={formatNumber(Math.abs(deltaPrimogems))} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />
+                              {gainedPrimogems > 0 && (
+                                <PrimogemAmount value={formatNumber(gainedPrimogems)} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />
                               )}
+                              {gainedPrimogems > 0 && gainedWishes > 0 && <span className="text-muted-foreground">+</span>}
+                              {gainedWishes > 0 && <WishAmount value={gainedWishes} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />}
                             </p>
                           </div>
                         </div>
@@ -483,63 +474,62 @@ export default function Page() {
                 )}
               </div>
             </section>
-          </div>
 
-          {/* Version Roadmap */}
-          <section className="panel mt-4 p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm" aria-labelledby="version-schedule-title">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="eyebrow">Version Roadmap</p>
-                <h2 id="version-schedule-title" className="mt-1 font-display text-xl font-bold">
-                  Banner Windows
-                </h2>
+            <section className="panel order-1 flex min-h-0 flex-col border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:order-1 sm:p-7 xl:order-1" aria-labelledby="version-schedule-title">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="eyebrow">Version Roadmap</p>
+                  <h2 id="version-schedule-title" className="mt-1 font-display text-xl font-bold">
+                    Banner Windows
+                  </h2>
+                </div>
               </div>
-            </div>
 
-            <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              {versionSchedule.map((version, index) => {
-                const slotLabel = index === 0 ? 'Previous' : index === 1 ? 'Current' : 'Upcoming'
-                if (!version) {
+              <div className="mt-5 grid flex-1 auto-rows-fr gap-3 sm:grid-cols-2">
+                {versionSchedule.map((version, index) => {
+                  const slotLabel = index === 0 ? 'Previous' : index === 1 ? 'Current' : 'Upcoming'
+                  if (!version) {
+                    return (
+                      <div key={`empty-${index}`} className="rounded-xl border border-dashed border-border/80 bg-muted/10 p-4">
+                        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Version {slotLabel}</p>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Define in <code className="rounded bg-muted px-1 py-0.5 text-[10px]">lib/versions.ts</code>
+                        </p>
+                      </div>
+                    )
+                  }
+
+                  const status = getVersionStatus(version)
                   return (
-                    <div key={`empty-${index}`} className="rounded-xl border border-dashed border-border/80 bg-muted/10 p-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Version {slotLabel}</p>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Define in <code className="rounded bg-muted px-1 py-0.5 text-[10px]">lib/versions.ts</code>
-                      </p>
+                    <div
+                      key={version.id}
+                      className={`rounded-xl border p-4 transition-all ${
+                        status === 'current'
+                          ? 'border-accent/60 bg-accent/10 shadow-sm ring-1 ring-accent/20'
+                          : 'border-border/70 bg-card/50 hover:border-border'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-sm font-bold">{getVersionLabel(version)}</p>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                            status === 'current'
+                              ? 'bg-accent text-accent-foreground'
+                              : status === 'upcoming'
+                              ? 'border border-sky-500/20 bg-sky-500/10 text-sky-400'
+                              : 'bg-muted text-muted-foreground'
+                          }`}
+                        >
+                          {status === 'current' ? 'Current' : status === 'upcoming' ? 'Upcoming' : 'Past'}
+                        </span>
+                      </div>
+                      <p className="mt-3 text-xs font-medium text-muted-foreground">{getVersionWindow(version)}</p>
                     </div>
                   )
-                }
-
-                const status = getVersionStatus(version)
-                return (
-                  <div
-                    key={version.id}
-                    className={`rounded-xl border p-4 transition-all ${
-                      status === 'current'
-                        ? 'border-accent/60 bg-accent/10 shadow-sm ring-1 ring-accent/20'
-                        : 'border-border/70 bg-card/50 hover:border-border'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-bold">{getVersionLabel(version)}</p>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wide uppercase ${
-                          status === 'current'
-                            ? 'bg-accent text-accent-foreground'
-                            : status === 'upcoming'
-                            ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20'
-                            : 'bg-muted text-muted-foreground'
-                        }`}
-                      >
-                        {status === 'current' ? 'Active' : status === 'upcoming' ? 'Upcoming' : 'Past'}
-                      </span>
-                    </div>
-                    <p className="mt-3 text-xs font-medium text-muted-foreground">{getVersionWindow(version)}</p>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
+                })}
+              </div>
+            </section>
+          </div>
         </section>
       </div>
 
@@ -564,10 +554,6 @@ export default function Page() {
           setWeaponPity={setWeaponPity}
           fatePoints={fatePoints}
           setFatePoints={setFatePoints}
-          lightracePity={lightracePity}
-          setLightracePity={setLightracePity}
-          lightraceFatePoints={lightraceFatePoints}
-          setLightraceFatePoints={setLightraceFatePoints}
         />
       )}
     </main>
@@ -583,20 +569,20 @@ function MetricCard({
 }: {
   label: string
   value: ReactNode
-  detail?: string
+  detail?: ReactNode
   icon: typeof Sparkles
   accent: string
 }) {
   return (
-    <div className="panel p-5 border-border/80 bg-card/60 backdrop-blur-sm transition-all hover:border-accent/40 hover:shadow-md">
+    <div className="panel border-border/80 bg-card/60 p-5 backdrop-blur-sm transition-all hover:border-accent/40 hover:shadow-md">
       <div className="flex items-center justify-between">
         <p className="eyebrow">{label}</p>
-        <span className={`metric-icon metric-${accent} p-2 rounded-xl bg-accent/10 text-accent`}>
+        <span className={`metric-icon metric-${accent} rounded-xl bg-accent/10 p-2 text-accent`}>
           <Icon className="size-4" />
         </span>
       </div>
       <div className="mt-3 font-display text-3xl font-bold tracking-tight">{value}</div>
-      {detail && <p className="mt-1 text-xs text-muted-foreground font-medium">{detail}</p>}
+      {detail && <p className="mt-1 text-xs font-medium text-muted-foreground">{detail}</p>}
     </div>
   )
 }
@@ -643,20 +629,25 @@ function TargetVersionCountdown({ targetVersion }: { targetVersion: string }) {
   )
 }
 
-function ProjectionCard({ projection, usesPersonalProfile }: { projection: ReturnType<typeof calculateGachaProjection>; usesPersonalProfile: boolean }) {
+function ProjectionCard({ projection, usesPersonalProfile, capturingRadianceCounter }: { projection: ReturnType<typeof calculateGachaProjection>; usesPersonalProfile: boolean; capturingRadianceCounter: number }) {
   const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(
     projection.characterTargetProbability
   )
+  const radianceDetail = capturingRadianceCounter >= 3
+    ? 'Capturing Radiance guaranteed on a lost 50/50'
+    : capturingRadianceCounter === 2
+      ? 'CR=2; unknown bonus excluded from estimate'
+      : `Capturing Radiance counter ${capturingRadianceCounter}/3`
 
   return (
-    <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm flex flex-col justify-between">
+    <section className="panel flex flex-col justify-between border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
       <div>
         <div className="flex items-center justify-between">
           <div>
             <p className="eyebrow">Goal Outlook</p>
             <h2 className="mt-1 font-display text-xl font-bold">Character Forecast</h2>
           </div>
-          <div className="p-2 rounded-xl bg-accent/10 text-accent">
+          <div className="rounded-xl bg-accent/10 p-2 text-accent">
             <ShieldCheck className="size-5" />
           </div>
         </div>
@@ -681,8 +672,8 @@ function ProjectionCard({ projection, usesPersonalProfile }: { projection: Retur
         </div>
       </div>
 
-      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground border-t border-border/50 pt-3">
-        {usesPersonalProfile ? 'Uses your historical pity average and 50:50 win rate as a personal estimate; your in-game odds are unchanged.' : 'Uses the default average model.'} The forecast is not a guarantee.
+      <p className="mt-4 border-t border-border/50 pt-3 text-[11px] leading-relaxed text-muted-foreground">
+        {usesPersonalProfile ? 'Uses your historical pity average and 50:50 win rate as a personal estimate; your in-game odds are unchanged.' : 'Uses the default average model.'} {radianceDetail}. The forecast is not a guarantee.
       </p>
     </section>
   )
@@ -691,7 +682,7 @@ function ProjectionCard({ projection, usesPersonalProfile }: { projection: Retur
 function ProjectionMetric({ label, value, detail }: { label: string; value: ReactNode; detail: string }) {
   return (
     <div className="rounded-xl border border-border/60 bg-muted/30 p-3.5">
-      <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{label}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
       <div className="mt-1 font-display text-2xl font-bold">{value}</div>
       <p className="mt-0.5 text-[11px] text-muted-foreground">{detail}</p>
     </div>
@@ -701,67 +692,59 @@ function ProjectionMetric({ label, value, detail }: { label: string; value: Reac
 function WeaponProjectionCard({
   projection,
   weaponName,
+  currentWeaponPity,
+  currentFatePoints,
 }: {
   projection: ReturnType<typeof calculateWeaponGuaranteedCost>
   weaponName: string | null
+  currentWeaponPity: number
+  currentFatePoints: number
 }) {
-  return (
-    <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="eyebrow">Weapon Plan</p>
-          <h2 className="mt-1 font-display text-xl font-bold">{weaponName || 'Target Weapon'}</h2>
-        </div>
-        <ShieldCheck className="size-5 text-accent" />
-      </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <ProjectionMetric
-          label="Max Cost"
-          value={<WishAmount value={projection.worstCaseWishes} iconClassName="size-4" />}
-          detail="Hard pity limit"
-        />
-        <ProjectionMetric
-          label="Guaranteed Copies"
-          value={`${projection.guaranteedCopies}`}
-          detail="With current savings"
-        />
-        <ProjectionMetric
-          label="Wishes Missing"
-          value={<WishAmount value={projection.missingWorstCase} iconClassName="size-4" />}
-          detail="For absolute guarantee"
-        />
-      </div>
-    </section>
-  )
-}
-
-function LightraceProjectionCard({
-  projection,
-  itemName,
-}: {
-  projection: ReturnType<typeof calculateLightraceProjection>
-  itemName: string | null
-}) {
-  const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(
-    projection.targetProbability
-  )
+  const targetProbability = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(projection.targetProbability)
 
   return (
-    <section className="panel p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="eyebrow">Lightrace Forecast</p>
-          <h2 className="mt-1 font-display text-xl font-bold">{itemName || 'Designated Item'}</h2>
+    <section className="panel mt-4 border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
+      <div className="grid gap-5 lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,2fr)] lg:items-center">
+        <div className="flex items-center gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
+            <Sword className="size-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="eyebrow">Weapon Plan</p>
+            <h2 title={weaponName || 'Target Weapon'} className="mt-1 line-clamp-2 break-words font-display text-xl font-bold">{weaponName || 'Target Weapon'}</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Pity {currentWeaponPity} · {currentFatePoints > 0 ? 'Guaranteed (1 fate point)' : 'No fate points'}
+            </p>
+          </div>
         </div>
-        <Sparkles className="size-5 text-accent" />
-      </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <ProjectionMetric label="Success Probability" value={percentage} detail="With current balance" />
-        <ProjectionMetric
-          label="Expected Cost"
-          value={<WishAmount value={formatNumber(projection.expectedWishes)} iconClassName="size-4" />}
-          detail={`${projection.expectedCopies} expected copies`}
-        />
+
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <ProjectionMetric
+            label="Max Cost"
+            value={<WishAmount value={projection.worstCaseWishes} iconClassName="size-4" />}
+            detail="Hard pity limit"
+          />
+          <ProjectionMetric
+            label="Expected Cost"
+            value={<WishAmount value={formatNumber(projection.expectedWishes)} iconClassName="size-4" />}
+            detail="Average target cost"
+          />
+          <ProjectionMetric
+            label="Success Probability"
+            value={targetProbability}
+            detail="With current savings"
+          />
+          <ProjectionMetric
+            label="Guaranteed Copies"
+            value={`${projection.guaranteedCopies}`}
+            detail="With current savings"
+          />
+          <ProjectionMetric
+            label="Wishes Missing"
+            value={<WishAmount value={projection.missingWorstCase} iconClassName="size-4" />}
+            detail="For absolute guarantee"
+          />
+        </div>
       </div>
     </section>
   )
@@ -778,23 +761,48 @@ function GrowthChart({
 
   return (
     <div className="mt-6">
-      <div className="relative h-48 overflow-hidden rounded-xl border border-border/70 bg-muted/20">
+      <div className="chart-surface relative h-52 overflow-hidden rounded-xl border border-border/70 bg-muted/20">
         <div className="chart-grid absolute inset-0" />
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="relative h-full w-full" role="img" aria-label="Total wishes over time">
-          <polygon points={area} fill="var(--accent)" opacity="0.08" />
-          <polyline
-            points={line}
-            fill="none"
-            stroke="var(--accent)"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="1.8"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
+        <div className="chart-plot absolute inset-0">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" role="img" aria-label="Total wishes over time">
+            <defs>
+              <linearGradient id="accumulation-area" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.02" />
+              </linearGradient>
+            </defs>
+            <polygon points={area} fill="url(#accumulation-area)" />
+            <polyline
+              points={line}
+              fill="none"
+              stroke="var(--accent)"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+
+          {points.map((point, index) => {
+            const tooltip = `${point.date} · ${formatNumber(point.totalWishes)} wishes`
+            return (
+              <button
+                key={index}
+                type="button"
+                className="chart-point"
+                style={{ left: `${point.x}%`, top: `${point.y}%` }}
+                aria-label={tooltip}
+                onMouseEnter={() => setHoveredPoint(point)}
+                onMouseLeave={() => setHoveredPoint(null)}
+                onFocus={() => setHoveredPoint(point)}
+                onBlur={() => setHoveredPoint(null)}
+              />
+            )
+          })}
+        </div>
 
         {hoveredPoint && (
-          <div role="status" className="pointer-events-none absolute left-3 top-3 z-10 rounded-xl border border-border bg-card/95 px-3.5 py-2 shadow-xl backdrop-blur-md">
+          <div role="status" className="pointer-events-none absolute right-3 top-3 z-10 rounded-xl border border-border bg-card/95 px-3.5 py-2 shadow-xl backdrop-blur-md">
             <p className="text-[10px] font-semibold text-muted-foreground">{hoveredPoint.date}</p>
             <p className="mt-0.5 text-xs font-bold text-foreground">
               {formatNumber(hoveredPoint.primogems)} Primos + {formatNumber(hoveredPoint.directWishes)} Wishes
@@ -802,27 +810,10 @@ function GrowthChart({
             <p className="mt-0.5 text-xs font-bold text-accent">{formatNumber(hoveredPoint.totalWishes)} Total Wishes</p>
           </div>
         )}
-
-        {points.map((point, index) => {
-          const tooltip = `${point.date} · ${formatNumber(point.totalWishes)} wishes`
-          return (
-            <button
-              key={index}
-              type="button"
-              className="chart-point"
-              style={{ left: `${point.x}%`, top: `${point.y}%` }}
-              aria-label={tooltip}
-              onMouseEnter={() => setHoveredPoint(point)}
-              onMouseLeave={() => setHoveredPoint(null)}
-              onFocus={() => setHoveredPoint(point)}
-              onBlur={() => setHoveredPoint(null)}
-            />
-          )
-        })}
       </div>
       <div className="mt-2.5 flex justify-between text-[11px] font-medium text-muted-foreground">
-        <span>Start</span>
-        <span>Latest</span>
+        <span>{points[0]?.date ?? 'Start'}</span>
+        <span>{points[points.length - 1]?.date ?? 'Latest'}</span>
       </div>
     </div>
   )
@@ -856,10 +847,6 @@ type LogFormProps = {
   setWeaponPity: (value: string) => void
   fatePoints: string
   setFatePoints: (value: string) => void
-  lightracePity: string
-  setLightracePity: (value: string) => void
-  lightraceFatePoints: string
-  setLightraceFatePoints: (value: string) => void
 }
 
 function LogForm({
@@ -882,10 +869,6 @@ function LogForm({
   setWeaponPity,
   fatePoints,
   setFatePoints,
-  lightracePity,
-  setLightracePity,
-  lightraceFatePoints,
-  setLightraceFatePoints,
 }: LogFormProps) {
   return (
     <Modal title="Log Savings" eyebrow="Daily Entry" onClose={onClose}>
@@ -930,19 +913,12 @@ function LogForm({
         </section>
 
         <details className="border-t border-border pt-4">
-          <summary className="cursor-pointer text-sm font-semibold select-none">Weapon and Lightrace banners</summary>
+          <summary className="cursor-pointer select-none text-sm font-semibold">Weapon banner</summary>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="field"><span>Weapon pity</span><input min="0" max="79" type="number" value={weaponPity} onChange={(event) => setWeaponPity(event.target.value)} /></label>
             <label className="field">
               <span>Weapon fate points</span>
               <select value={fatePoints} onChange={(event) => setFatePoints(event.target.value)}>
-                <option value="0">0 points</option><option value="1">1 · Guaranteed</option>
-              </select>
-            </label>
-            <label className="field"><span>Lightrace pity</span><input min="0" max="89" type="number" value={lightracePity} onChange={(event) => setLightracePity(event.target.value)} /></label>
-            <label className="field">
-              <span>Lightrace fate points</span>
-              <select value={lightraceFatePoints} onChange={(event) => setLightraceFatePoints(event.target.value)}>
                 <option value="0">0 points</option><option value="1">1 · Guaranteed</option>
               </select>
             </label>

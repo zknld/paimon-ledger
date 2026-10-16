@@ -33,8 +33,8 @@ export default function VersionsPage() {
             </p>
           </header>
 
-          <section className="mt-7 overflow-hidden rounded-xl border border-border bg-card/60">
-            <div className="flex items-center justify-between gap-4 border-b border-border/70 px-4 py-4 sm:px-6">
+          <section className="panel mt-7 overflow-hidden border-border/80 bg-card/60">
+            <div className="flex items-center justify-between gap-4 border-b border-border/70 px-5 py-5 sm:px-8">
               <div className="flex items-center gap-3">
                 <CalendarDays className="size-5 text-accent" />
                 <h2 className="font-display text-lg font-semibold">Configured phases</h2>
@@ -47,7 +47,7 @@ export default function VersionsPage() {
                 return (
                   <li
                     key={version.id}
-                    className="grid gap-2 px-4 py-4 sm:grid-cols-[minmax(11rem,1fr)_minmax(0,1.2fr)_9rem] sm:items-center sm:px-6"
+                    className="grid gap-4 px-5 py-5 transition-colors hover:bg-muted/20 sm:grid-cols-[minmax(13rem,1fr)_minmax(0,1.4fr)_10rem] sm:items-center sm:px-8 sm:py-6"
                   >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold">{version.version}</span>
@@ -57,7 +57,7 @@ export default function VersionsPage() {
                       {formatDate(version.startsOn)} – {formatDate(version.endsOn)}
                     </p>
                     <span
-                      className={`w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${
+                      className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold sm:justify-self-end ${
                         status === 'current'
                           ? 'bg-accent/15 text-accent'
                           : status === 'upcoming'

@@ -8,6 +8,7 @@ function readBackup() {
   const goals = db.prepare(`
     SELECT id, name, target_wishes AS targetWishes,
       target_character_copies AS targetCharacterCopies,
+      capturing_radiance_counter AS capturingRadianceCounter,
       target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName,
       target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName,
       target_version AS targetVersion, status

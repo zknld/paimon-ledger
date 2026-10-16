@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -21,7 +19,7 @@ RUN --mount=type=cache,target=/app/.next/cache pnpm exec tsc --noEmit
 RUN --mount=type=cache,target=/app/.next/cache pnpm build
 
 FROM base AS runner
-ARG APP_VERSION=dev
+ARG APP_VERSION=1.4.0
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000

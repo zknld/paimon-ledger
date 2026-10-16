@@ -22,10 +22,9 @@ type Goal = {
   name: string
   targetWishes: number
   targetCharacterCopies: number
+  capturingRadianceCounter: number
   targetWeaponCopies: number
   targetWeaponName: string | null
-  targetLightraceCopies: number
-  targetLightraceName: string | null
   targetVersion: string | null
   status: 'active' | 'archived' | 'completed'
   characters: Character[]
@@ -68,10 +67,9 @@ export default function GoalsPage() {
     const body = {
       name: String(form.get('name') ?? ''),
       targetWishes: Number(form.get('targetWishes')),
+      capturingRadianceCounter: Number(form.get('capturingRadianceCounter') ?? 1),
       targetWeaponCopies: Number(form.get('targetWeaponCopies') ?? 0),
       targetWeaponName: String(form.get('targetWeaponName') ?? '').trim() || null,
-      targetLightraceCopies: Number(form.get('targetLightraceCopies') ?? 0),
-      targetLightraceName: String(form.get('targetLightraceName') ?? '').trim() || null,
       targetVersion: String(form.get('targetVersion') ?? '').trim() || null,
       characters: JSON.parse(String(form.get('characters') ?? '[]')),
     }
@@ -154,13 +152,13 @@ export default function GoalsPage() {
         <Sidebar activeView="goals" />
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           <header className="flex flex-wrap items-end justify-between gap-4">
-            <div><p className="eyebrow">Savings setup</p><h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">Your goals</h1><p className="mt-2 max-w-xl text-sm text-muted-foreground">Organize your targets and choose which characters to track. Only one goal can be active at a time.</p></div>
+            <div><p className="eyebrow">Savings setup</p><h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">Goal workspace</h1><p className="mt-2 max-w-xl text-sm text-muted-foreground">Choose a goal to review its target, banner state, and tracked characters. Only one goal can be active at a time.</p></div>
             <button onClick={() => { setEditingGoal(null); setShowGoalForm(true) }} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow-sm hover:-translate-y-0.5"><Plus className="size-4" /> New goal</button>
           </header>
 
           {error && !showGoalForm && <div className="mt-6 flex items-center justify-between rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive"><span>{error}</span><button onClick={() => setError('')} aria-label="Close"><X className="size-4" /></button></div>}
 
-          {goals.length === 0 ? <section className="panel mt-8 px-6 py-16 text-center"><div className="mx-auto grid size-14 place-items-center rounded-2xl bg-accent/10 text-accent"><Flag className="size-6" /></div><h2 className="mt-5 font-display text-2xl font-semibold">No goals yet</h2><p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">Create a goal to start collecting log entries and tracking the characters you want.</p><button onClick={() => setShowGoalForm(true)} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground"><Plus className="size-4" /> Create your first goal</button></section> : <div className="mt-8 grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+          {goals.length === 0 ? <section className="panel mt-8 px-6 py-16 text-center"><div className="mx-auto grid size-14 place-items-center rounded-2xl bg-accent/10 text-accent"><Flag className="size-6" /></div><h2 className="mt-5 font-display text-2xl font-semibold">No goals yet</h2><p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">Create a goal to start collecting log entries and tracking the characters you want.</p><button onClick={() => setShowGoalForm(true)} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-medium text-primary-foreground"><Plus className="size-4" /> Create your first goal</button></section> : <div className="mt-8 grid gap-5 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.6fr)]">
             <section className="grid content-start gap-3">
               {goals.map((goal) => <GoalCard key={goal.id} goal={goal} selected={selectedGoal?.id === goal.id} onSelect={() => setSelectedGoal(goal)} onEdit={() => { setEditingGoal(goal); setShowGoalForm(true) }} onActivate={() => activateGoal(goal)} onDelete={() => deleteGoal(goal)} />)}
             </section>
@@ -186,34 +184,22 @@ function GoalCard({ goal, selected, onSelect, onEdit, onActivate, onDelete }: { 
         <span className="flex items-start justify-between gap-4">
           <span className="min-w-0">
             <span className="flex flex-wrap items-center gap-2">
-              <span role="heading" aria-level={2} className="break-words font-display text-xl font-semibold">{goal.name}</span>
+              <span role="heading" aria-level={2} title={goal.name} className="line-clamp-2 min-w-0 max-w-full break-words font-display text-xl font-semibold">{goal.name}</span>
               <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${goal.status === 'active' ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground'}`}>
                 {goal.status === 'active' ? 'Active' : goal.status === 'completed' ? 'Completed' : 'Archived'}
               </span>
             </span>
             <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>{goal.targetWishes} target wishes</span>
-              <span>{goal.targetVersion ? `Target ${goal.targetVersion}` : 'No target version'}</span>
-              {goal.targetWeaponCopies > 0 && <span>{goal.targetWeaponCopies} × {goal.targetWeaponName || 'weapon'}</span>}
-              {goal.targetLightraceCopies > 0 && <span>{goal.targetLightraceCopies} × {goal.targetLightraceName || 'Lightrace item'}</span>}
+              <span className="line-clamp-2 min-w-0 max-w-full">{goal.targetVersion ? `Target ${goal.targetVersion}` : 'No target version'}</span>
+              {goal.targetWeaponCopies > 0 && <span className="line-clamp-2 min-w-0 max-w-full">{goal.targetWeaponCopies} × {goal.targetWeaponName || 'weapon'}</span>}
             </span>
           </span>
           <Flag aria-hidden="true" className={`size-5 shrink-0 ${goal.status === 'active' ? 'text-accent' : 'text-muted-foreground'}`} />
         </span>
-        <span className="mt-5 block border-t border-border pt-4">
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Includes</span>
-          {goal.characters.length > 0 ? (
-            <span className="mt-2 flex flex-wrap gap-2">
-              {goal.characters.map((character) => (
-                <span key={character.id} className="rounded-lg bg-muted px-2.5 py-1.5 text-xs">
-                  <strong>{character.name}</strong>{' '}
-                  <span className="text-muted-foreground">{character.currentConstellations === null ? 'Unowned' : `C${character.currentConstellations}`} → C{character.constellations}{character.releaseVersion ? ` · ${character.releaseVersion}` : ''}</span>
-                </span>
-              ))}
-            </span>
-          ) : (
-            <span className="mt-2 block text-xs text-muted-foreground">No characters added yet.</span>
-          )}
+        <span className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs text-muted-foreground">
+          <span>{goal.characters.length === 0 ? 'No characters tracked' : `${goal.characters.length} character${goal.characters.length === 1 ? '' : 's'} tracked`}</span>
+          <span className="font-medium text-accent">Select to manage</span>
         </span>
       </button>
       <div className="mt-4 flex justify-end gap-1">
@@ -252,27 +238,27 @@ function GoalForm({ goal, error, onClose, onSubmit }: { goal: Goal | null; error
         <form onSubmit={onSubmit} className="mt-6 grid gap-6">
           <input type="hidden" name="characters" value={JSON.stringify(characters)} />
           <section className="grid gap-4">
-            <p className="eyebrow">Goal details</p>
+            <p className="eyebrow">1 · Savings plan</p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="field sm:col-span-2"><span>Goal name</span><input required name="name" defaultValue={goal?.name ?? ''} placeholder="e.g. Columbina C3" /></label>
-              <label className="field"><span>Wish target</span><input required min="1" type="number" name="targetWishes" value={targetWishes} onChange={(event) => { setTargetEdited(true); setTargetWishes(event.target.value) }} /></label>
+              <label className="field sm:col-span-2"><span>Plan name</span><input required name="name" defaultValue={goal?.name ?? ''} placeholder="e.g. Columbina C3" /></label>
+              <label className="field"><span>Savings target (wishes)</span><input required min="1" type="number" name="targetWishes" value={targetWishes} onChange={(event) => { setTargetEdited(true); setTargetWishes(event.target.value) }} /><span className="text-[11px] font-normal leading-relaxed text-muted-foreground">The number of wishes you want before pulling.</span></label>
+              <label className="field"><span>Character banner state</span><input required min="0" max="3" type="number" name="capturingRadianceCounter" defaultValue={goal?.capturingRadianceCounter ?? 1} /><span className="text-[11px] font-normal leading-relaxed text-muted-foreground">Capturing Radiance counter, from 0 to 3. New accounts start at 1.</span></label>
               <VersionPicker name="targetVersion" label="Target version" initialValue={goal?.targetVersion ?? ''} />
             </div>
           </section>
           <section className="grid gap-4 border-t border-border pt-5">
-            <p className="eyebrow">Additional targets</p>
+            <p className="eyebrow">2 · Optional weapon target</p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="field"><span>Target weapon</span><input name="targetWeaponName" defaultValue={goal?.targetWeaponName ?? ''} placeholder="Optional" /></label>
-              <label className="field"><span>Weapon copies</span><input min="0" type="number" name="targetWeaponCopies" defaultValue={goal?.targetWeaponCopies ?? 0} /></label>
-              <label className="field"><span>Lightrace / Chronicled item</span><input name="targetLightraceName" defaultValue={goal?.targetLightraceName ?? ''} placeholder="Optional" /></label>
-              <label className="field"><span>Designated item copies</span><input min="0" type="number" name="targetLightraceCopies" defaultValue={goal?.targetLightraceCopies ?? 0} /></label>
+              <label className="field"><span>Weapon name</span><input name="targetWeaponName" defaultValue={goal?.targetWeaponName ?? ''} placeholder="Leave empty if not needed" /></label>
+              <label className="field"><span>Copies wanted</span><input min="0" type="number" name="targetWeaponCopies" defaultValue={goal?.targetWeaponCopies ?? 0} /></label>
             </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">Leave this at zero if your plan is character-only.</p>
           </section>
           <section className="grid gap-4 border-t border-border pt-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-sm font-semibold">Characters</p>
-                <p className="mt-1 text-xs text-muted-foreground">{characters.length} added to this goal</p>
+                <p className="eyebrow">3 · Character targets</p>
+                <p className="mt-1 text-xs text-muted-foreground">Add the characters and constellations this plan is for.</p>
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">

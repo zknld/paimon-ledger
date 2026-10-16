@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS goals (
   name TEXT NOT NULL,
   target_wishes INTEGER NOT NULL CHECK (target_wishes > 0),
   target_character_copies INTEGER NOT NULL DEFAULT 1 CHECK (target_character_copies >= 0),
+  capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 0 AND 3),
   target_weapon_copies INTEGER NOT NULL DEFAULT 0 CHECK (target_weapon_copies >= 0),
   target_weapon_name TEXT,
   target_lightrace_copies INTEGER NOT NULL DEFAULT 0 CHECK (target_lightrace_copies >= 0),

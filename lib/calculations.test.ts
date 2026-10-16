@@ -81,9 +81,9 @@ test('requires two snapshots on distinct valid dates', () => {
 })
 
 test('estimates missing copies from current and target constellations', () => {
-  assert.equal(calculateCharacterWishEstimate(0), 91)
-  assert.equal(calculateCharacterWishEstimate(6), 633)
-  assert.equal(calculateCharacterWishEstimate(6, 2), 362)
+  assert.equal(calculateCharacterWishEstimate(0), 94)
+  assert.equal(calculateCharacterWishEstimate(6), 655)
+  assert.equal(calculateCharacterWishEstimate(6, 2), 374)
   assert.equal(calculateCharacterWishEstimate(2, 6), 0)
 })
 
@@ -93,8 +93,8 @@ test('uses pity, the featured rate, and known guarantees in the probability proj
   const guaranteedSoftPity = calculateGachaProjection({ characterPity: 74, characterGuaranteed: true, targetCharacterCopies: 1 })
   const radianceGuaranteed = calculateGachaProjection({ characterPity: 74, capturingRadianceGuaranteed: true, targetCharacterCopies: 1 })
 
-  assert.ok(Math.abs(fromZero.expectedCharacterWishes - 90.33) < 0.02)
-  assert.ok(Math.abs(pitySeventy.expectedCharacterWishes - 35.65) < 0.02)
+  assert.ok(Math.abs(fromZero.expectedCharacterWishes - 93.45) < 0.02)
+  assert.ok(Math.abs(pitySeventy.expectedCharacterWishes - 38.77) < 0.02)
   assert.ok(Math.abs(guaranteedSoftPity.expectedCharacterWishes - 3.98) < 0.02)
   assert.equal(guaranteedSoftPity.expectedCharacterWishes, radianceGuaranteed.expectedCharacterWishes)
   assert.equal(fromZero.characterWorstCaseWishes, 180)
@@ -114,6 +114,23 @@ test('uses optional character history to personalize the forecast', () => {
   assert.ok(personal.characterTargetProbability < average.characterTargetProbability)
   assert.ok(personal.expectedCharacterWishes > average.expectedCharacterWishes)
   assert.equal(personal.characterWorstCaseWishes, average.characterWorstCaseWishes)
+})
+
+test('uses Capturing Radiance only at the confirmed counter threshold', () => {
+  const counterTwo = calculateGachaProjection({ capturingRadianceCounter: 2, targetCharacterCopies: 1 })
+  const counterThree = calculateGachaProjection({ capturingRadianceCounter: 3, targetCharacterCopies: 1, directWishes: 90 })
+
+  assert.equal(counterTwo.characterWorstCaseWishes, 180)
+  assert.equal(counterThree.characterWorstCaseWishes, 90)
+  assert.ok(counterThree.characterTargetProbability > 0.999)
+})
+
+test('keeps multi-copy character costs cumulative across Capturing Radiance states', () => {
+  const oneCopy = calculateGachaProjection({ capturingRadianceCounter: 1, targetCharacterCopies: 1 })
+  const fourCopies = calculateGachaProjection({ capturingRadianceCounter: 1, targetCharacterCopies: 4 })
+
+  assert.ok(fourCopies.expectedCharacterWishes > oneCopy.expectedCharacterWishes)
+  assert.ok(fourCopies.characterP80Wishes > oneCopy.characterP80Wishes)
 })
 
 test('applies the documented character soft-pity model at its boundaries', () => {
@@ -136,11 +153,15 @@ test('separates expected completion from guaranteed copies at the available budg
 test('calculates the strict weapon ceiling from hard pity and Fate Points', () => {
   assert.deepEqual(calculateWeaponGuaranteedCost({ weaponPity: 20, fatePoints: 0, targetCopies: 1, availableWishes: 100 }), {
     worstCaseWishes: 140,
+    expectedWishes: 73.0155827788507,
+    targetProbability: 0.6624050562946363,
     guaranteedCopies: 0,
     missingWorstCase: 40,
   })
   assert.deepEqual(calculateWeaponGuaranteedCost({ weaponPity: 20, fatePoints: 1, targetCopies: 2, availableWishes: 220 }), {
     worstCaseWishes: 220,
+    expectedWishes: 126.26597336423917,
+    targetProbability: 1,
     guaranteedCopies: 2,
     missingWorstCase: 0,
   })

@@ -21,8 +21,6 @@ type Log = {
   capturingRadianceGuaranteed: boolean
   weaponPity: number
   fatePoints: number
-  lightracePity: number
-  lightraceFatePoints: number
 }
 
 export default function LogsPage() {
@@ -66,8 +64,6 @@ export default function LogsPage() {
       capturingRadianceGuaranteed: form.has('capturingRadianceGuaranteed'),
       weaponPity: Number(form.get('weaponPity')),
       fatePoints: Number(form.get('fatePoints')),
-      lightracePity: Number(form.get('lightracePity')),
-      lightraceFatePoints: Number(form.get('lightraceFatePoints')),
     }
     const response = await fetch(`/api/logs?id=${editingLog.id}`, {
       method: 'PATCH',
@@ -150,27 +146,37 @@ export default function LogsPage() {
               </div>
             ) : filteredLogs.length > 0 ? (
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-sm">
+                <table className="w-full min-w-[1180px] border-separate border-spacing-0 text-left text-sm [&_td]:px-4 [&_td]:py-5 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:py-4">
+                  <colgroup>
+                    <col className="w-[8.5rem]" />
+                    <col className="w-[15rem]" />
+                    <col className="w-[9rem]" />
+                    <col className="w-[9rem]" />
+                    <col className="w-[6.5rem]" />
+                    <col className="w-[6rem]" />
+                    <col className="w-[12rem]" />
+                    <col className="w-[12rem]" />
+                    <col className="w-[6.5rem]" />
+                  </colgroup>
                   <thead>
                     <tr className="border-b border-border/80 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                       <th className="py-3 font-semibold">Date</th>
-                      <th className="py-3 font-semibold">Goal</th>
+                      <th className="w-56 py-3 font-semibold">Goal</th>
                       <th className="py-3 font-semibold">Version</th>
                       <th className="py-3 font-semibold">Primogems</th>
                       <th className="py-3 font-semibold">Wishes</th>
                       <th className="py-3 font-semibold">Char Pity</th>
                       <th className="py-3 font-semibold">Character Status</th>
                       <th className="py-3 font-semibold">Weapon Banner</th>
-                      <th className="py-3 font-semibold">Lightrace</th>
                       <th className="py-3 text-right font-semibold">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/40">
+                  <tbody>
                     {filteredLogs.map((log) => (
-                      <tr key={log.id} className="transition-colors hover:bg-muted/30">
+                      <tr key={log.id} className="transition-colors hover:bg-muted/30 [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-border/60">
                         <td className="py-3.5 font-semibold text-foreground whitespace-nowrap">{log.date}</td>
-                        <td className="py-3.5 font-medium text-muted-foreground">{log.goalName}</td>
-                        <td className="py-3.5 font-medium text-muted-foreground">{log.version}</td>
+                        <td className="max-w-56 font-medium text-muted-foreground"><span title={log.goalName} className="block max-w-56 truncate">{log.goalName}</span></td>
+                        <td className="py-3.5 font-medium text-muted-foreground whitespace-nowrap">{log.version}</td>
                         <td className="py-3.5">
                           <PrimogemAmount value={log.primos} iconClassName="size-4" className="text-sm font-bold" />
                         </td>
@@ -179,7 +185,7 @@ export default function LogsPage() {
                         </td>
                         <td className="py-3.5 font-bold text-foreground">{log.pity}</td>
                         <td className="py-3.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span
                               className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide ${
                                 log.guaranteed
@@ -187,9 +193,9 @@ export default function LogsPage() {
                                   : 'bg-muted text-muted-foreground'
                               }`}
                             >
-                              {log.guaranteed ? 'Guaranteed' : '50 / 50'}
+                              {log.guaranteed ? 'Guaranteed' : 'Not Guaranteed'}
                             </span>
-                            {log.capturingRadianceGuaranteed && (
+                            {Boolean(log.capturingRadianceGuaranteed) && (
                               <span className="inline-flex items-center rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-400">
                                 CR Guaranteed
                               </span>
@@ -201,28 +207,25 @@ export default function LogsPage() {
                             Pity <strong>{log.weaponPity}</strong> · Fate <strong>{log.fatePoints}</strong>
                           </span>
                         </td>
-                        <td className="py-3.5 text-xs text-muted-foreground whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 rounded-md bg-muted/50 px-2 py-1 font-mono text-xs">
-                            Pity <strong>{log.lightracePity}</strong> · Fate <strong>{log.lightraceFatePoints}</strong>
-                          </span>
-                        </td>
                         <td className="py-3.5 text-right">
-                          <button
+                          <div className="flex items-center justify-end gap-2">
+                            <button
                             type="button"
                             onClick={() => { setEditingLog(log); setEditError('') }}
                             aria-label={`Edit entry from ${log.date}`}
                             className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
                           >
                             <Pencil className="size-4" />
-                          </button>
-                          <button
+                            </button>
+                            <button
                             type="button"
                             onClick={() => removeLog(log.id)}
                             aria-label={`Delete entry from ${log.date}`}
                             className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                           >
                             <Trash2 className="size-4" />
-                          </button>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -277,12 +280,10 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
             </div>
           </section>
           <details className="border-t border-border pt-4">
-            <summary className="cursor-pointer text-sm font-semibold select-none">Weapon and Lightrace banners</summary>
+            <summary className="cursor-pointer text-sm font-semibold select-none">Weapon banner</summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="field"><span>Weapon pity</span><input required min="0" max="79" type="number" name="weaponPity" defaultValue={log.weaponPity} /></label>
               <label className="field"><span>Weapon fate points</span><input required min="0" max="1" type="number" name="fatePoints" defaultValue={log.fatePoints} /></label>
-              <label className="field"><span>Lightrace pity</span><input required min="0" max="89" type="number" name="lightracePity" defaultValue={log.lightracePity} /></label>
-              <label className="field"><span>Lightrace fate points</span><input required min="0" max="1" type="number" name="lightraceFatePoints" defaultValue={log.lightraceFatePoints} /></label>
             </div>
           </details>
           {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}

@@ -28,6 +28,7 @@ export type BackupGoal = {
   name: string
   targetWishes: number
   targetCharacterCopies: number
+  capturingRadianceCounter?: number
   targetWeaponCopies?: number
   targetWeaponName?: string | null
   targetLightraceCopies?: number
@@ -88,6 +89,7 @@ function isValidGoal(value: unknown): value is BackupGoal {
   return typeof value.name === 'string' && value.name.trim().length > 0 &&
     Number.isInteger(value.targetWishes) && Number(value.targetWishes) > 0 &&
     Number.isInteger(value.targetCharacterCopies) && Number(value.targetCharacterCopies) >= 0 &&
+    (value.capturingRadianceCounter === undefined || (Number.isInteger(value.capturingRadianceCounter) && Number(value.capturingRadianceCounter) >= 0 && Number(value.capturingRadianceCounter) <= 3)) &&
     (value.targetWeaponCopies === undefined || (Number.isInteger(value.targetWeaponCopies) && Number(value.targetWeaponCopies) >= 0)) &&
     (value.targetWeaponName === undefined || value.targetWeaponName === null || typeof value.targetWeaponName === 'string') &&
     (value.targetLightraceCopies === undefined || (Number.isInteger(value.targetLightraceCopies) && Number(value.targetLightraceCopies) >= 0)) &&
@@ -123,6 +125,13 @@ function isValidSettings(value: unknown): value is UserProfileSettings {
     (value.lifetime === undefined || isValidLifetimeStats(value.lifetime))
 }
 
+function ensureCapturingRadianceCounter(database: Database.Database) {
+  const columns = database.prepare('PRAGMA table_info(goals)').all() as Array<{ name: string }>
+  if (!columns.some((column) => column.name === 'capturing_radiance_counter')) {
+    database.exec('ALTER TABLE goals ADD COLUMN capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 0 AND 3)')
+  }
+}
+
 export function importBackup(database: Database.Database, payload: unknown) {
   if (!isRecord(payload)) throw new BackupImportError('format')
   if (payload.settings !== undefined && !isValidSettings(payload.settings)) throw new BackupImportError('invalid')
@@ -136,6 +145,7 @@ export function importBackup(database: Database.Database, payload: unknown) {
   const settings = payload.settings ?? undefined
 
   const restore = database.transaction(() => {
+    ensureCapturingRadianceCounter(database)
     if (goals.length > 0) {
       database.prepare('DELETE FROM goals').run()
     }
@@ -151,8 +161,8 @@ export function importBackup(database: Database.Database, payload: unknown) {
     }
 
     const insertGoal = database.prepare(`
-      INSERT INTO goals (name, target_wishes, target_character_copies, target_weapon_copies, target_weapon_name, target_lightrace_copies, target_lightrace_name, target_version, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO goals (name, target_wishes, target_character_copies, capturing_radiance_counter, target_weapon_copies, target_weapon_name, target_lightrace_copies, target_lightrace_name, target_version, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
     const insertCharacter = database.prepare(`
       INSERT INTO goal_characters (goal_id, name, constellations, current_constellations, release_version)
@@ -164,7 +174,7 @@ export function importBackup(database: Database.Database, payload: unknown) {
     `)
 
     for (const goal of goals) {
-      const result = insertGoal.run(goal.name.trim(), goal.targetWishes, goal.targetCharacterCopies, goal.targetWeaponCopies ?? 0, goal.targetWeaponName || null, goal.targetLightraceCopies ?? 0, goal.targetLightraceName || null, goal.targetVersion || null, goal.status)
+      const result = insertGoal.run(goal.name.trim(), goal.targetWishes, goal.targetCharacterCopies, goal.capturingRadianceCounter ?? 1, goal.targetWeaponCopies ?? 0, goal.targetWeaponName || null, goal.targetLightraceCopies ?? 0, goal.targetLightraceName || null, goal.targetVersion || null, goal.status)
       for (const character of goal.characters) {
         insertCharacter.run(result.lastInsertRowid, character.name.trim(), character.constellations, character.currentConstellations ?? null, character.releaseVersion || null)
       }

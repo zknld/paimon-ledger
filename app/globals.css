@@ -11,7 +11,9 @@
 * { @apply border-border outline-ring/50; }
 body { @apply bg-background text-foreground; font-family: var(--font-montserrat), sans-serif; background-image: radial-gradient(circle at 12% 0%, rgba(216,107,79,.08), transparent 28rem), radial-gradient(circle at 92% 18%, rgba(95,130,171,.07), transparent 24rem); }
 .font-display { font-family: var(--font-montserrat), sans-serif; }
-.panel { @apply rounded-2xl border border-border bg-card shadow-[0_10px_35px_rgba(32,33,36,0.045)]; }
+.panel { @apply rounded-2xl border border-border bg-card shadow-[0_10px_35px_rgba(32,33,36,0.045)]; overflow-wrap: anywhere; }
+.panel h2 { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.panel p.font-medium { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .eyebrow { @apply text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground; }
 .nav-item { @apply flex items-center gap-4 rounded-xl px-4 py-3.5 text-base text-muted-foreground transition-colors hover:bg-card hover:text-foreground; }
 .nav-item-active { @apply bg-card font-semibold text-foreground shadow-sm; }
@@ -22,8 +24,10 @@ body { @apply bg-background text-foreground; font-family: var(--font-montserrat)
 :root { --metric-orange-bg: #fff0e9; --metric-orange-fg: #c56047; --metric-purple-bg: #f0eafa; --metric-purple-fg: #8361b5; --metric-blue-bg: #e9f0f8; --metric-blue-fg: #5f82ab; --metric-green-bg: #e7f2eb; --metric-green-fg: #5d936f; }
 .metric-orange { background-color: var(--metric-orange-bg); color: var(--metric-orange-fg); } .metric-purple { background-color: var(--metric-purple-bg); color: var(--metric-purple-fg); } .metric-blue { background-color: var(--metric-blue-bg); color: var(--metric-blue-fg); } .metric-green { background-color: var(--metric-green-bg); color: var(--metric-green-fg); }
 .field { @apply flex min-w-0 flex-col gap-2 text-xs font-medium; } .field input, .field select { @apply h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring; }
-.chart-grid { background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% 25%; opacity: .55; }
-.chart-point { @apply absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-card shadow-sm; cursor: help; }
+.chart-grid { background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% 33.333%; opacity: .32; }
+.chart-surface { box-shadow: inset 0 1px 0 rgba(255,255,255,.04), inset 0 -1px 0 rgba(255,255,255,.025); }
+.chart-point { @apply absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-card shadow-sm; cursor: help; transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease; }
+.chart-point:hover, .chart-point:focus-visible { @apply scale-125 bg-accent shadow-[0_0_0_5px_color-mix(in_srgb,var(--accent)_20%,transparent)]; }
 .chart-point::before { content: ''; position: absolute; inset: -6px; }
 table td:nth-child(4) { white-space: nowrap; }
 @media (max-width: 640px) { .panel { border-radius: 1rem; } }

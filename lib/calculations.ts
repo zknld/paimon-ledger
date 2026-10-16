@@ -4,6 +4,7 @@ export type GachaProjectionInput = {
   characterPity?: number
   characterGuaranteed?: boolean
   capturingRadianceGuaranteed?: boolean
+  capturingRadianceCounter?: number
   targetCharacterCopies?: number
   characterProfile?: {
     pityAverage?: number
@@ -11,10 +12,17 @@ export type GachaProjectionInput = {
   }
 }
 
-export const CHARACTER_FEATURED_RATE = 0.55
+export const CHARACTER_FEATURED_RATE = 0.5
 export const CHARACTER_HARD_PITY = 90
 export const CHARACTER_SOFT_PITY_START = 74
 export const CHARACTER_SOFT_PITY_INCREMENT = 0.06
+export const CAPTURING_RADIANCE_MIN = 0
+export const CAPTURING_RADIANCE_MAX = 3
+export const CAPTURING_RADIANCE_LEVEL_TWO_RATE = 0
+export const WEAPON_TARGET_RATE = 0.375
+export const WEAPON_BASE_RATE = 0.007
+export const WEAPON_HARD_PITY = 80
+export const WEAPON_SOFT_PITY_START = 63
 
 type CharacterSnapshot = { constellations: number; currentConstellations?: number | null }
 
@@ -25,11 +33,11 @@ export function getCharacterCopiesRequired(targetConstellations: number, current
   return Math.max(0, target - current)
 }
 
-function getCharacterFiveStarProbabilityWithSoftPityStart(pullsSinceFiveStar: number, softPityStart: number, softPityIncrement: number) {
+function getCharacterFiveStarProbabilityWithSoftPityStart(pullsSinceFiveStar: number, softPityStart: number, softPityIncrement: number, hardPity = CHARACTER_HARD_PITY, baseRate = 0.006) {
   const nextPull = Math.max(1, Math.trunc(pullsSinceFiveStar) + 1)
-  if (nextPull <= softPityStart - 1) return 0.006
-  if (nextPull >= CHARACTER_HARD_PITY) return 1
-  return Math.min(1, 0.006 + softPityIncrement * (nextPull - (softPityStart - 1)))
+  if (nextPull <= softPityStart - 1) return baseRate
+  if (nextPull >= hardPity) return 1
+  return Math.min(1, baseRate + softPityIncrement * (nextPull - (softPityStart - 1)))
 }
 
 export function getCharacterFiveStarProbability(pullsSinceFiveStar: number, softPityIncrement = CHARACTER_SOFT_PITY_INCREMENT) {
@@ -45,6 +53,22 @@ function getCharacterFiveStarPullDistribution(pity: number, softPityStart = CHAR
   for (let pulls = 1; pulls <= remainingPulls; pulls += 1) {
     const priorPity = boundedPity + pulls - 1
     const probability = getCharacterFiveStarProbabilityWithSoftPityStart(priorPity, softPityStart, CHARACTER_SOFT_PITY_INCREMENT)
+    distribution[pulls] = survival * probability
+    survival *= 1 - probability
+  }
+
+  return distribution
+}
+
+function getWeaponFiveStarPullDistribution(pity: number) {
+  const boundedPity = Math.max(0, Math.min(WEAPON_HARD_PITY - 1, Math.trunc(pity)))
+  const remainingPulls = WEAPON_HARD_PITY - boundedPity
+  const distribution = Array.from({ length: remainingPulls + 1 }, () => 0)
+  let survival = 1
+
+  for (let pulls = 1; pulls <= remainingPulls; pulls += 1) {
+    const priorPity = boundedPity + pulls - 1
+    const probability = getCharacterFiveStarProbabilityWithSoftPityStart(priorPity, WEAPON_SOFT_PITY_START, WEAPON_BASE_RATE * 10, WEAPON_HARD_PITY, WEAPON_BASE_RATE)
     distribution[pulls] = survival * probability
     survival *= 1 - probability
   }
@@ -77,6 +101,59 @@ function getPromotionalCopyDistribution(pity: number, guaranteed: boolean, featu
   const distribution = Array.from({ length: afterLosing.length }, () => 0)
   addScaled(distribution, firstFiveStar, featuredRate)
   addScaled(distribution, afterLosing, 1 - featuredRate)
+  return distribution
+}
+
+function getCapturingRadianceRate(counter: number | null) {
+  if (counter === null || counter < 2) return 0
+  if (counter >= CAPTURING_RADIANCE_MAX) return 1
+  return CAPTURING_RADIANCE_LEVEL_TWO_RATE
+}
+
+function getCharacterTargetDistribution(pity: number, guaranteed: boolean, counter: number | null, featuredRate: number, copies: number, softPityStart: number) {
+  if (counter === null) {
+    let distribution = [1]
+    for (let copy = 1; copy <= copies; copy += 1) {
+      distribution = convolve(distribution, getPromotionalCopyDistribution(copy === 1 ? pity : 0, copy === 1 ? guaranteed : false, featuredRate, softPityStart))
+    }
+    return distribution
+  }
+
+  let paths = new Map<number, number[]>([[counter, [1]]])
+  for (let copy = 1; copy <= copies; copy += 1) {
+    const nextPaths = new Map<number, number[]>()
+    for (const [state, pathDistribution] of paths) {
+      const currentPity = copy === 1 ? pity : 0
+      const firstFiveStar = getCharacterFiveStarPullDistribution(currentPity, softPityStart)
+      const addPath = (nextState: number, distribution: number[], scale: number) => {
+        const scaled = distribution.map((probability) => probability * scale)
+        const path = convolve(pathDistribution, scaled)
+        const existing = nextPaths.get(nextState)
+        if (!existing) {
+          nextPaths.set(nextState, path)
+          return
+        }
+        const combined = Array.from({ length: Math.max(existing.length, path.length) }, () => 0)
+        addScaled(combined, existing, 1)
+        addScaled(combined, path, 1)
+        nextPaths.set(nextState, combined)
+      }
+
+      if (copy === 1 && guaranteed) {
+        addPath(state, firstFiveStar, 1)
+        continue
+      }
+
+      const radianceRate = getCapturingRadianceRate(state)
+      addPath(Math.max(CAPTURING_RADIANCE_MIN, state - 1), firstFiveStar, featuredRate)
+      addPath(1, firstFiveStar, (1 - featuredRate) * radianceRate)
+      addPath(Math.min(CAPTURING_RADIANCE_MAX, state + 1), convolve(firstFiveStar, getCharacterFiveStarPullDistribution(0, softPityStart)), (1 - featuredRate) * (1 - radianceRate))
+    }
+    paths = nextPaths
+  }
+
+  const distribution = [0]
+  for (const pathDistribution of paths.values()) addScaled(distribution, pathDistribution, 1)
   return distribution
 }
 
@@ -165,22 +242,23 @@ export function calculateGachaProjection(input: GachaProjectionInput = {}) {
   const availableWishes = Math.floor(primogems / 160) + directWishes
   const characterCopies = Math.max(0, input.targetCharacterCopies ?? 1)
   const isCharacterGuaranteed = Boolean(input.characterGuaranteed || input.capturingRadianceGuaranteed)
+  const capturingRadianceCounter = input.capturingRadianceCounter === undefined
+    ? null
+    : Math.max(CAPTURING_RADIANCE_MIN, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(input.capturingRadianceCounter)))
   const personalFeaturedRate = input.characterProfile?.win50Percent === undefined
     ? CHARACTER_FEATURED_RATE
     : Math.max(0, Math.min(100, input.characterProfile.win50Percent)) / 100
   const softPityStart = getSoftPityStartForAverage(input.characterProfile?.pityAverage)
-  const firstCopyDistribution = getPromotionalCopyDistribution(characterPity, isCharacterGuaranteed, personalFeaturedRate, softPityStart)
-  const laterCopyDistribution = getPromotionalCopyDistribution(0, false, personalFeaturedRate, softPityStart)
   let targetDistribution = [1]
   let expectedPromotionalCopies = 0
 
   for (let copies = 1; copies <= characterCopies; copies += 1) {
-    targetDistribution = convolve(targetDistribution, copies === 1 ? firstCopyDistribution : laterCopyDistribution)
+    targetDistribution = getCharacterTargetDistribution(characterPity, isCharacterGuaranteed, capturingRadianceCounter, personalFeaturedRate, copies, softPityStart)
     expectedPromotionalCopies += probabilityWithin(targetDistribution, availableWishes)
   }
 
   const expectedCharacterWishes = expectedPulls(targetDistribution)
-  const firstCopyWorstCase = isCharacterGuaranteed
+  const firstCopyWorstCase = isCharacterGuaranteed || capturingRadianceCounter === CAPTURING_RADIANCE_MAX
     ? CHARACTER_HARD_PITY - characterPity
     : 2 * CHARACTER_HARD_PITY - characterPity
   const characterWorstCaseWishes = characterCopies === 0
@@ -208,23 +286,43 @@ export function calculateGachaProjection(input: GachaProjectionInput = {}) {
 }
 
 export function calculateWeaponGuaranteedCost(input: { weaponPity: number; fatePoints: number; targetCopies: number; availableWishes: number }) {
-  const pity = Math.max(0, Math.min(79, Math.trunc(input.weaponPity)))
+  const pity = Math.max(0, Math.min(WEAPON_HARD_PITY - 1, Math.trunc(input.weaponPity)))
   const fatePoints = input.fatePoints >= 1 ? 1 : 0
   const targetCopies = Math.max(0, Math.trunc(input.targetCopies))
   const availableWishes = Math.max(0, Math.trunc(input.availableWishes))
-  const firstCopyWorstCase = fatePoints === 1 ? 80 - pity : 160 - pity
-  const worstCaseWishes = targetCopies === 0 ? 0 : firstCopyWorstCase + (targetCopies - 1) * 160
+  const firstCopyWorstCase = fatePoints === 1 ? WEAPON_HARD_PITY - pity : 2 * WEAPON_HARD_PITY - pity
+  const worstCaseWishes = targetCopies === 0 ? 0 : firstCopyWorstCase + (targetCopies - 1) * 2 * WEAPON_HARD_PITY
+  const firstCopyDistribution = getWeaponTargetDistribution(pity, fatePoints === 1)
+  const laterCopyDistribution = getWeaponTargetDistribution(0, false)
+  let targetDistribution = [1]
+
+  for (let copies = 1; copies <= targetCopies; copies += 1) {
+    targetDistribution = convolve(targetDistribution, copies === 1 ? firstCopyDistribution : laterCopyDistribution)
+  }
+
   const guaranteedCopies = targetCopies === 0 || availableWishes < firstCopyWorstCase
     ? 0
     : Math.min(targetCopies, 1 + Math.floor((availableWishes - firstCopyWorstCase) / 160))
 
   return {
     worstCaseWishes,
+    expectedWishes: expectedPulls(targetDistribution),
+    targetProbability: targetCopies === 0 ? 1 : probabilityWithin(targetDistribution, availableWishes),
     guaranteedCopies,
     missingWorstCase: Math.max(0, worstCaseWishes - availableWishes),
   }
 }
 
+function getWeaponTargetDistribution(pity: number, guaranteed: boolean) {
+  const firstFiveStar = getWeaponFiveStarPullDistribution(pity)
+  if (guaranteed) return firstFiveStar
+
+  const afterLosing = convolve(firstFiveStar, getWeaponFiveStarPullDistribution(0))
+  const distribution = Array.from({ length: afterLosing.length }, () => 0)
+  addScaled(distribution, firstFiveStar, WEAPON_TARGET_RATE)
+  addScaled(distribution, afterLosing, 1 - WEAPON_TARGET_RATE)
+  return distribution
+}
 export function calculateLightraceProjection(input: { pity: number; fatePoints: number; targetCopies: number; availableWishes: number }) {
   const pity = Math.max(0, Math.min(CHARACTER_HARD_PITY - 1, Math.trunc(input.pity)))
   const fatePoints = input.fatePoints >= 1 ? 1 : 0

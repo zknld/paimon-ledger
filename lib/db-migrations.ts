@@ -9,6 +9,7 @@ function ensureColumn(database: Database.Database, table: string, column: string
 
 export function migrateLedgerSchema(database: Database.Database) {
   ensureColumn(database, 'goals', 'target_version', 'TEXT')
+  ensureColumn(database, 'goals', 'capturing_radiance_counter', 'INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 0 AND 3)')
   ensureColumn(database, 'goals', 'target_weapon_copies', 'INTEGER NOT NULL DEFAULT 0 CHECK (target_weapon_copies >= 0)')
   ensureColumn(database, 'goals', 'target_weapon_name', 'TEXT')
   ensureColumn(database, 'goals', 'target_lightrace_copies', 'INTEGER NOT NULL DEFAULT 0 CHECK (target_lightrace_copies >= 0)')
