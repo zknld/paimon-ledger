@@ -10,6 +10,7 @@ import {
   Sparkles,
   Sword,
   TrendingUp,
+  UsersRound,
   WalletCards,
   Zap,
 } from 'lucide-react'
@@ -20,7 +21,7 @@ import { WishAmount } from '@/components/wish-amount'
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
 import { currentVersion, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, type TargetVersionTiming } from '@/lib/versions'
-import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateWeaponGuaranteedCost } from '@/lib/calculations'
+import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateGoalProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel } from '@/lib/calculations'
 import { getWin50Percent, hasPersonalGachaStats, type UserProfileSettings } from '@/lib/user-profile'
 
 type Goal = {
@@ -28,9 +29,9 @@ type Goal = {
   name: string
   targetWishes: number
   targetCharacterCopies: number
-  capturingRadianceCounter: number
   targetWeaponCopies: number
   targetWeaponName: string | null
+  characters?: Array<{ name: string }>
   targetVersion: string | null
   status: 'active' | 'archived' | 'completed'
 }
@@ -45,7 +46,7 @@ type Log = {
   wishes: number
   pity: number
   guaranteed: boolean
-  capturingRadianceGuaranteed: boolean
+  capturingRadianceCounter: number
   weaponPity: number
   fatePoints: number
 }
@@ -67,7 +68,7 @@ export default function Page() {
   const [wishes, setWishes] = useState('')
   const [pity, setPity] = useState('')
   const [guaranteed, setGuaranteed] = useState(false)
-  const [capturingRadianceGuaranteed, setCapturingRadianceGuaranteed] = useState(false)
+  const [capturingRadianceCounter, setCapturingRadianceCounter] = useState('1')
   const [weaponPity, setWeaponPity] = useState('0')
   const [fatePoints, setFatePoints] = useState('0')
   const [logDate, setLogDate] = useState(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
@@ -98,17 +99,15 @@ export default function Page() {
       .catch(() => setError('Could not load logs for this goal.'))
   }, [activeGoal])
 
-  const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceGuaranteed: false, weaponPity: 0, fatePoints: 0 }
+  const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceCounter: 1, weaponPity: 0, fatePoints: 0 }
   const todayLabel = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(new Date())
   const available = Math.floor(current.primos / 160) + current.wishes
   const usesPersonalCharacterStats = userProfile ? hasPersonalGachaStats(userProfile.characterStats) : false
-  const projection = calculateGachaProjection({
-    primogems: current.primos,
-    directWishes: current.wishes,
+  const usesPersonalWeaponStats = userProfile ? hasPersonalGachaStats(userProfile.weaponStats) : false
+  const characterProjectionInput = {
     characterPity: current.pity,
     characterGuaranteed: current.guaranteed,
-    capturingRadianceGuaranteed: current.capturingRadianceGuaranteed,
-    capturingRadianceCounter: activeGoal?.capturingRadianceCounter,
+    capturingRadianceCounter: current.capturingRadianceCounter,
     targetCharacterCopies: activeGoal?.targetCharacterCopies ?? 0,
     characterProfile: userProfile && usesPersonalCharacterStats
       ? {
@@ -116,7 +115,21 @@ export default function Page() {
           win50Percent: getWin50Percent(userProfile.characterStats),
         }
       : undefined,
-  })
+  }
+  const weaponProjectionInput = {
+    weaponPity: current.weaponPity,
+    fatePoints: current.fatePoints,
+    targetCopies: activeGoal?.targetWeaponCopies ?? 0,
+    weaponProfile: userProfile && usesPersonalWeaponStats
+      ? {
+          pityAverage: userProfile.weaponStats.pityAverage,
+          win50Percent: getWin50Percent(userProfile.weaponStats),
+        }
+      : undefined,
+  }
+  const projection = calculateGachaProjection({ ...characterProjectionInput, primogems: current.primos, directWishes: current.wishes })
+  const weaponProjection = calculateWeaponGuaranteedCost({ ...weaponProjectionInput, availableWishes: available })
+  const goalProjection = calculateGoalProjection({ availableWishes: available, character: characterProjectionInput, weapon: weaponProjectionInput })
   const progress = activeGoal ? Math.min(100, Math.round((available / activeGoal.targetWishes) * 100)) : 0
   const versionSchedule = getVersionSchedule()
   const chartPoints = useMemo(() => {
@@ -164,7 +177,7 @@ export default function Page() {
     setWishes(String(current.wishes))
     setPity(String(current.pity))
     setGuaranteed(current.guaranteed)
-    setCapturingRadianceGuaranteed(current.capturingRadianceGuaranteed)
+    setCapturingRadianceCounter(String(current.capturingRadianceCounter))
     setWeaponPity(String(current.weaponPity))
     setFatePoints(String(current.fatePoints))
     setLogFormError('')
@@ -186,7 +199,7 @@ export default function Page() {
         wishes: Number(wishes),
         pity: Number(pity),
         guaranteed,
-        capturingRadianceGuaranteed,
+        capturingRadianceCounter: Number(capturingRadianceCounter),
         weaponPity: Number(weaponPity),
         fatePoints: Number(fatePoints),
       }),
@@ -242,6 +255,7 @@ export default function Page() {
     )
   }
 
+  const hasCharacterTarget = activeGoal.targetCharacterCopies > 0
   const hasWeaponTarget = activeGoal.targetWeaponCopies > 0
 
   return (
@@ -375,26 +389,35 @@ export default function Page() {
               {activeGoal.targetVersion && <TargetVersionCountdown targetVersion={activeGoal.targetVersion} />}
             </section>
 
-            <ProjectionCard
-              projection={projection}
+            <GoalProjectionCard
+              projection={goalProjection}
               usesPersonalProfile={usesPersonalCharacterStats}
-              capturingRadianceCounter={activeGoal.capturingRadianceCounter}
+              capturingRadianceCounter={current.capturingRadianceCounter}
+              characterGuaranteed={current.guaranteed}
+              hasCharacterTarget={hasCharacterTarget}
+              hasWeaponTarget={hasWeaponTarget}
             />
           </div>
 
-          {/* Row 2: Weapon Plan — full width (only if the goal tracks a weapon) */}
-          {hasWeaponTarget && (
-            <WeaponProjectionCard
-              projection={calculateWeaponGuaranteedCost({
-                weaponPity: current.weaponPity,
-                fatePoints: current.fatePoints,
-                targetCopies: activeGoal.targetWeaponCopies,
-                availableWishes: available,
-              })}
-              weaponName={activeGoal.targetWeaponName}
-              currentWeaponPity={current.weaponPity}
-              currentFatePoints={current.fatePoints}
-            />
+          {(hasCharacterTarget || hasWeaponTarget) && (
+            <div className="mt-4 grid gap-4">
+              {hasCharacterTarget && (
+                <CharacterProjectionCard
+                  projection={projection}
+                  characterNames={activeGoal.characters?.map((character) => character.name) ?? []}
+                  capturingRadianceCounter={current.capturingRadianceCounter}
+                  characterGuaranteed={current.guaranteed}
+                />
+              )}
+              {hasWeaponTarget && (
+                <WeaponProjectionCard
+                  projection={weaponProjection}
+                  weaponName={activeGoal.targetWeaponName}
+                  currentWeaponPity={current.weaponPity}
+                  currentFatePoints={current.fatePoints}
+                />
+              )}
+            </div>
           )}
 
           {/* Row 3: Growth Chart — full width */}
@@ -550,8 +573,8 @@ export default function Page() {
           setPity={setPity}
           guaranteed={guaranteed}
           setGuaranteed={setGuaranteed}
-          capturingRadianceGuaranteed={capturingRadianceGuaranteed}
-          setCapturingRadianceGuaranteed={setCapturingRadianceGuaranteed}
+          capturingRadianceCounter={capturingRadianceCounter}
+          setCapturingRadianceCounter={setCapturingRadianceCounter}
           weaponPity={weaponPity}
           setWeaponPity={setWeaponPity}
           fatePoints={fatePoints}
@@ -631,15 +654,21 @@ function TargetVersionCountdown({ targetVersion }: { targetVersion: string }) {
   )
 }
 
-function ProjectionCard({ projection, usesPersonalProfile, capturingRadianceCounter }: { projection: ReturnType<typeof calculateGachaProjection>; usesPersonalProfile: boolean; capturingRadianceCounter: number }) {
+function GoalProjectionCard({ projection, usesPersonalProfile, capturingRadianceCounter, characterGuaranteed, hasCharacterTarget, hasWeaponTarget }: { projection: ReturnType<typeof calculateGoalProjection>; usesPersonalProfile: boolean; capturingRadianceCounter: number; characterGuaranteed: boolean; hasCharacterTarget: boolean; hasWeaponTarget: boolean }) {
   const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(
-    projection.characterTargetProbability
+    projection.targetProbability
   )
-  const radianceDetail = capturingRadianceCounter >= 3
-    ? 'Capturing Radiance guaranteed on a lost 50/50'
-    : capturingRadianceCounter === 2
-      ? 'CR=2; unknown bonus excluded from estimate'
-      : `Capturing Radiance counter ${capturingRadianceCounter}/3`
+  const hasTargets = hasCharacterTarget || hasWeaponTarget
+  const expectedCostDetail = hasCharacterTarget && hasWeaponTarget
+    ? 'Characters + weapon'
+    : hasCharacterTarget
+      ? 'Character targets'
+      : 'Weapon target'
+  const radianceDetail = !hasCharacterTarget
+    ? ''
+    : characterGuaranteed
+      ? `CR ${capturingRadianceCounter} · ${getCapturingRadianceEstimateLabel(capturingRadianceCounter)} held for a future 50/50`
+      : `CR ${capturingRadianceCounter}: ${getCapturingRadianceEstimateLabel(capturingRadianceCounter)} if you lose the 50/50`
 
   return (
     <section className="panel flex flex-col justify-between border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
@@ -647,48 +676,94 @@ function ProjectionCard({ projection, usesPersonalProfile, capturingRadianceCoun
         <div className="flex items-center justify-between">
           <div>
             <p className="eyebrow">Goal Outlook</p>
-            <h2 className="mt-1 font-display text-xl font-bold">Character Forecast</h2>
+            <h2 className="mt-1 font-display text-xl font-bold">Goal Forecast</h2>
           </div>
           <div className="rounded-xl bg-accent/10 p-2 text-accent">
             <ShieldCheck className="size-5" />
           </div>
         </div>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <ProjectionMetric label="Success Probability" value={percentage} detail={`With ${formatNumber(projection.totalWishes)} available wishes`} />
-          <ProjectionMetric
-            label="Average Expected"
-            value={<WishAmount value={formatNumber(projection.expectedCharacterWishes)} iconClassName="size-4" />}
-            detail={`${projection.targetCharacterCopies} target ${projection.targetCharacterCopies === 1 ? 'copy' : 'copies'}`}
-          />
-          <ProjectionMetric
-            label="80% Odds Ceiling"
-            value={<WishAmount value={formatNumber(projection.characterP80Wishes)} iconClassName="size-4" />}
-            detail="P80 confidence threshold"
-          />
-          <ProjectionMetric
-            label="Hard Pity Worst Case"
-            value={<WishAmount value={formatNumber(projection.characterWorstCaseWishes)} iconClassName="size-4" />}
-            detail="Absolute maximum cost"
-          />
-        </div>
+        {hasTargets ? (
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <ProjectionMetric label="Success Probability" value={percentage} detail={`All targets with ${formatNumber(projection.totalWishes)} available wishes`} />
+            <ProjectionMetric
+              label="Expected Total Cost"
+              value={<WishAmount value={formatNumber(projection.expectedWishes)} iconClassName="size-4" />}
+              detail={expectedCostDetail}
+            />
+            <ProjectionMetric
+              label="80% Odds Ceiling"
+              value={<WishAmount value={formatNumber(projection.p80Wishes)} iconClassName="size-4" />}
+              detail="For all active targets"
+            />
+            <ProjectionMetric
+              label="Hard Pity Worst Case"
+              value={<WishAmount value={formatNumber(projection.worstCaseWishes)} iconClassName="size-4" />}
+              detail={`${formatNumber(projection.missingWorstCase)} wishes missing for guarantee`}
+            />
+          </div>
+        ) : (
+          <p className="mt-5 text-sm text-muted-foreground">Set character or weapon targets to see the completion forecast.</p>
+        )}
       </div>
 
-      <p className="mt-4 border-t border-border/50 pt-3 text-[11px] leading-relaxed text-muted-foreground">
-        {usesPersonalProfile ? 'Uses your historical pity average and 50:50 win rate as a personal estimate; your in-game odds are unchanged.' : 'Uses the default average model.'} {radianceDetail}. The forecast is not a guarantee.
-      </p>
+      {hasTargets && (
+        <p className="mt-4 border-t border-border/50 pt-3 text-[11px] leading-relaxed text-muted-foreground">
+          {hasCharacterTarget ? usesPersonalProfile ? 'Uses your historical pity average and 50:50 win rate as a personal estimate; your in-game odds are unchanged.' : 'Uses the default character model.' : ''} {hasCharacterTarget && radianceDetail ? `${radianceDetail}. ` : ''}{hasCharacterTarget && hasWeaponTarget ? 'Character and weapon costs share one wish budget. ' : ''}The forecast is not a guarantee.
+        </p>
+      )}
     </section>
   )
 }
 
-function ProjectionMetric({ label, value, detail }: { label: string; value: ReactNode; detail: string }) {
+function CharacterProjectionCard({ projection, characterNames, capturingRadianceCounter, characterGuaranteed }: { projection: ReturnType<typeof calculateGachaProjection>; characterNames: string[]; capturingRadianceCounter: number; characterGuaranteed: boolean }) {
+  const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(projection.characterTargetProbability)
+  const title = characterNames.join(', ') || `${projection.targetCharacterCopies} target ${projection.targetCharacterCopies === 1 ? 'copy' : 'copies'}`
+  const capturingRadianceDetail = characterGuaranteed
+    ? `CR ${capturingRadianceCounter} · ${getCapturingRadianceEstimateLabel(capturingRadianceCounter)} held for a future 50/50`
+    : `CR ${capturingRadianceCounter} · ${getCapturingRadianceEstimateLabel(capturingRadianceCounter)} if you lose the 50/50`
+
   return (
-    <div className="rounded-xl border border-border/60 bg-muted/30 p-3.5">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <div className="mt-1 font-display text-2xl font-bold">{value}</div>
-      <p className="mt-0.5 text-[11px] text-muted-foreground">{detail}</p>
+    <section className="panel border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
+      <div className="grid gap-5 lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,2fr)] lg:items-center">
+        <div className="flex items-center gap-4">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
+            <UsersRound className="size-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="eyebrow">Character Plan</p>
+            <h2 title={title} className="mt-1 break-words font-display text-xl font-bold">{title}</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {projection.targetCharacterCopies} target {projection.targetCharacterCopies === 1 ? 'copy' : 'copies'} · Pity {projection.characterPity} · {projection.characterPromoGuaranteed ? 'Promotional 5★ guaranteed' : 'Not guaranteed'}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{capturingRadianceDetail}</p>
+          </div>
+        </div>
+
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <ProjectionMetric square label="Max Cost" value={<WishAmount value={projection.characterWorstCaseWishes} iconClassName="size-4" />} detail="Hard pity limit" />
+          <ProjectionMetric square label="Expected Cost" value={<WishAmount value={formatNumber(projection.expectedCharacterWishes)} iconClassName="size-4" />} detail="Average target cost" />
+          <ProjectionMetric square label="Success Probability" value={percentage} detail="Character targets only" />
+          <ProjectionMetric square label="Guaranteed Copies" value={`${projection.guaranteedCharacterCopies}`} detail="With current savings" />
+          <ProjectionMetric square label="Wishes Missing" value={<WishAmount value={projection.missingWorstCase} iconClassName="size-4" />} detail="For absolute guarantee" />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function ProjectionMetric({ label, value, detail, square = false }: { label: string; value: ReactNode; detail: string; square?: boolean }) {
+  return (
+    <div className={`grid grid-rows-[2rem_2.25rem_1fr] gap-y-1 rounded-xl border border-border/60 bg-muted/30 p-3 ${square ? 'xl:aspect-square' : ''}`}>
+      <p className="text-[11px] font-semibold uppercase leading-4 tracking-wider text-muted-foreground">{label}</p>
+      <div className="flex items-center font-display text-2xl font-bold">{value}</div>
+      <p className="text-[11px] leading-4 text-muted-foreground">{detail}</p>
     </div>
   )
+}
+
+function formatProbability(probability: number) {
+  return new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 }).format(probability)
 }
 
 function WeaponProjectionCard({
@@ -705,7 +780,7 @@ function WeaponProjectionCard({
   const targetProbability = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(projection.targetProbability)
 
   return (
-    <section className="panel mt-4 border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
+    <section className="panel border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
       <div className="grid gap-5 lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,2fr)] lg:items-center">
         <div className="flex items-center gap-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
@@ -722,26 +797,31 @@ function WeaponProjectionCard({
 
         <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <ProjectionMetric
+            square
             label="Max Cost"
             value={<WishAmount value={projection.worstCaseWishes} iconClassName="size-4" />}
             detail="Hard pity limit"
           />
           <ProjectionMetric
+            square
             label="Expected Cost"
             value={<WishAmount value={formatNumber(projection.expectedWishes)} iconClassName="size-4" />}
             detail="Average target cost"
           />
           <ProjectionMetric
+            square
             label="Success Probability"
             value={targetProbability}
-            detail="With current savings"
+            detail="Weapon target only"
           />
           <ProjectionMetric
+            square
             label="Guaranteed Copies"
             value={`${projection.guaranteedCopies}`}
             detail="With current savings"
           />
           <ProjectionMetric
+            square
             label="Wishes Missing"
             value={<WishAmount value={projection.missingWorstCase} iconClassName="size-4" />}
             detail="For absolute guarantee"
@@ -843,8 +923,8 @@ type LogFormProps = {
   setPity: (value: string) => void
   guaranteed: boolean
   setGuaranteed: (value: boolean) => void
-  capturingRadianceGuaranteed: boolean
-  setCapturingRadianceGuaranteed: (value: boolean) => void
+  capturingRadianceCounter: string
+  setCapturingRadianceCounter: (value: string) => void
   weaponPity: string
   setWeaponPity: (value: string) => void
   fatePoints: string
@@ -865,13 +945,15 @@ function LogForm({
   setPity,
   guaranteed,
   setGuaranteed,
-  capturingRadianceGuaranteed,
-  setCapturingRadianceGuaranteed,
+  capturingRadianceCounter,
+  setCapturingRadianceCounter,
   weaponPity,
   setWeaponPity,
   fatePoints,
   setFatePoints,
 }: LogFormProps) {
+  const capturingRadianceProbability = getCapturingRadianceEstimateLabel(Number(capturingRadianceCounter))
+
   return (
     <Modal title="Log Savings" eyebrow="Daily Entry" onClose={onClose}>
       <form onSubmit={onSubmit} className="mt-6 grid gap-5">
@@ -907,10 +989,36 @@ function LogForm({
               <span>Character pity</span>
               <input required min="0" max="89" type="number" value={pity} onChange={(event) => setPity(event.target.value)} />
             </label>
-            <label className="flex min-h-10 items-center gap-3 text-sm font-semibold">
-              <input type="checkbox" checked={guaranteed} onChange={(event) => setGuaranteed(event.target.checked)} className="size-4 accent-[var(--accent)]" />
-              5★ guaranteed
-            </label>
+            <fieldset className="min-w-0 sm:col-span-2">
+              <legend className="text-xs font-medium">Was your last 5★ on the character banner the featured character or a standard character?</legend>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <label className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-background px-3 text-sm">
+                  <input type="radio" name="lastCharacterFiveStar" value="promotional" checked={!guaranteed} onChange={() => setGuaranteed(false)} className="size-4 accent-[var(--accent)]" />
+                  Featured character
+                </label>
+                <label className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-background px-3 text-sm">
+                  <input type="radio" name="lastCharacterFiveStar" value="standard" checked={guaranteed} onChange={() => setGuaranteed(true)} className="size-4 accent-[var(--accent)]" />
+                  Standard character
+                </label>
+              </div>
+            </fieldset>
+            {guaranteed ? (
+              <p role="status" className="rounded-lg border border-accent-secondary/25 bg-accent-secondary/5 px-3 py-3 text-sm leading-relaxed text-foreground sm:col-span-2">
+                You have an active guarantee. Your next 5★ will be the featured character by guarantee. Capturing Radiance does not apply. Guaranteed featured characters do not count as 50/50 wins and do not break the streak.
+                <span className="mt-1 block text-xs text-muted-foreground">CR {capturingRadianceCounter} · {capturingRadianceProbability} held for a future lost 50/50.</span>
+              </p>
+            ) : (
+              <label className="field sm:col-span-2">
+                <span>How many times have you lost the 50/50 since your last 50/50 WIN?</span>
+                <select value={capturingRadianceCounter} onChange={(event) => setCapturingRadianceCounter(event.target.value)}>
+                  <option value="1">None</option>
+                  <option value="2">Once</option>
+                  <option value="3">Twice</option>
+                </select>
+                <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">CR {capturingRadianceCounter} · Activation chance: {capturingRadianceProbability}</span>
+                <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">Note: Wins obtained through a guarantee do NOT count as 50/50 wins and do NOT break the streak.</span>
+              </label>
+            )}
           </div>
         </section>
 
@@ -923,10 +1031,6 @@ function LogForm({
               <select value={fatePoints} onChange={(event) => setFatePoints(event.target.value)}>
                 <option value="0">0 points</option><option value="1">1 · Guaranteed</option>
               </select>
-            </label>
-            <label className="flex items-start gap-3 text-sm sm:col-span-2">
-              <input type="checkbox" checked={capturingRadianceGuaranteed} onChange={(event) => setCapturingRadianceGuaranteed(event.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
-              <span><span className="font-semibold">Capturing Radiance guaranteed</span><span className="mt-0.5 block text-xs text-muted-foreground">Enable only when your account state guarantees a Radiance drop.</span></span>
             </label>
           </div>
         </details>

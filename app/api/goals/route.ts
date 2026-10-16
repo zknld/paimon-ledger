@@ -30,7 +30,6 @@ function getCharacterCopies(characters: GoalCharacterInput[]) {
 function getGoal(id: number) {
   const goal = db.prepare(`
     SELECT id, name, target_wishes AS targetWishes, target_character_copies AS targetCharacterCopies,
-      capturing_radiance_counter AS capturingRadianceCounter,
       target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName,
       target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName,
       target_version AS targetVersion, status, created_at AS createdAt
@@ -54,7 +53,6 @@ function getGoal(id: number) {
 export async function GET() {
   const goals = db.prepare(`
     SELECT id, name, target_wishes AS targetWishes, target_character_copies AS targetCharacterCopies,
-      capturing_radiance_counter AS capturingRadianceCounter,
       target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName,
       target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName,
       target_version AS targetVersion, status, created_at AS createdAt
@@ -70,7 +68,6 @@ export async function POST(request: Request) {
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
   const targetWishes = Number(body?.targetWishes)
   const requestedCharacterCopies = body?.targetCharacterCopies === undefined ? undefined : Number(body.targetCharacterCopies)
-  const capturingRadianceCounter = Number(body?.capturingRadianceCounter ?? 1)
   const targetWeaponCopies = Number(body?.targetWeaponCopies ?? 0)
   const targetWeaponName = typeof body?.targetWeaponName === 'string' ? body.targetWeaponName.trim() || null : null
   const targetLightraceCopies = Number(body?.targetLightraceCopies ?? 0)
@@ -79,16 +76,16 @@ export async function POST(request: Request) {
   const validCharacters = body?.characters === undefined ? [] : parseCharacters(body.characters)
   const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getCharacterCopies(validCharacters) : undefined)
 
-  if (!name || !Number.isInteger(targetWishes) || targetWishes <= 0 || targetCharacterCopies === undefined || !Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0 || !Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 0 || capturingRadianceCounter > 3 || !Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0 || (targetWeaponCopies > 0 && !targetWeaponName) || !Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0 || (targetLightraceCopies > 0 && !targetLightraceName) || !validCharacters) {
+  if (!name || !Number.isInteger(targetWishes) || targetWishes <= 0 || targetCharacterCopies === undefined || !Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0 || !Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0 || (targetWeaponCopies > 0 && !targetWeaponName) || !Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0 || (targetLightraceCopies > 0 && !targetLightraceName) || !validCharacters) {
     return NextResponse.json({ error: 'The goal needs a name and a valid wish target.' }, { status: 400 })
   }
 
   const createGoal = db.transaction(() => {
     db.prepare("UPDATE goals SET status = 'archived' WHERE status = 'active'").run()
     const result = db.prepare(`
-        INSERT INTO goals (name, target_wishes, target_character_copies, capturing_radiance_counter, target_weapon_copies, target_weapon_name, target_lightrace_copies, target_lightrace_name, target_version)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(name, targetWishes, targetCharacterCopies, capturingRadianceCounter, targetWeaponCopies, targetWeaponName, targetLightraceCopies, targetLightraceName, targetVersion || null)
+        INSERT INTO goals (name, target_wishes, target_character_copies, target_weapon_copies, target_weapon_name, target_lightrace_copies, target_lightrace_name, target_version)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(name, targetWishes, targetCharacterCopies, targetWeaponCopies, targetWeaponName, targetLightraceCopies, targetLightraceName, targetVersion || null)
     const insertCharacter = db.prepare(`
       INSERT INTO goal_characters (goal_id, name, constellations, current_constellations, release_version)
       VALUES (?, ?, ?, ?, ?)
@@ -123,11 +120,10 @@ export async function PATCH(request: Request) {
   const hasCharacters = Object.prototype.hasOwnProperty.call(body, 'characters')
   const validCharacters = hasCharacters ? parseCharacters(body.characters) : undefined
   const requestedCharacterCopies = body.targetCharacterCopies === undefined ? undefined : Number(body.targetCharacterCopies)
-  const capturingRadianceCounter = body.capturingRadianceCounter === undefined ? undefined : Number(body.capturingRadianceCounter)
   const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getCharacterCopies(validCharacters) : undefined)
   const targetVersion = body.targetVersion === null ? null : typeof body.targetVersion === 'string' ? body.targetVersion.trim() || null : undefined
 
-  if (!isActivation && (!name || (targetWishes !== undefined && (!Number.isInteger(targetWishes) || targetWishes <= 0)) || (targetCharacterCopies !== undefined && (!Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0)) || (capturingRadianceCounter !== undefined && (!Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 0 || capturingRadianceCounter > 3)) || (targetWeaponCopies !== undefined && (!Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0)) || (targetWeaponCopies !== undefined && targetWeaponCopies > 0 && !(targetWeaponName || null)) || (targetLightraceCopies !== undefined && (!Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0)) || (targetLightraceCopies !== undefined && targetLightraceCopies > 0 && !(targetLightraceName || null)) || (hasCharacters && !validCharacters))) {
+  if (!isActivation && (!name || (targetWishes !== undefined && (!Number.isInteger(targetWishes) || targetWishes <= 0)) || (targetCharacterCopies !== undefined && (!Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0)) || (targetWeaponCopies !== undefined && (!Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0)) || (targetWeaponCopies !== undefined && targetWeaponCopies > 0 && !(targetWeaponName || null)) || (targetLightraceCopies !== undefined && (!Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0)) || (targetLightraceCopies !== undefined && targetLightraceCopies > 0 && !(targetLightraceName || null)) || (hasCharacters && !validCharacters))) {
     return NextResponse.json({ error: 'The goal contains invalid data.' }, { status: 400 })
   }
 
@@ -136,13 +132,13 @@ export async function PATCH(request: Request) {
       db.prepare("UPDATE goals SET status = 'archived' WHERE status = 'active'").run()
       db.prepare("UPDATE goals SET status = 'active' WHERE id = ?").run(goalId)
     } else {
-      const current = db.prepare('SELECT name, target_wishes AS targetWishes, target_character_copies AS targetCharacterCopies, capturing_radiance_counter AS capturingRadianceCounter, target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName, target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName, target_version AS targetVersion FROM goals WHERE id = ?').get(goalId) as { name: string; targetWishes: number; targetCharacterCopies: number; capturingRadianceCounter: number; targetWeaponCopies: number; targetWeaponName: string | null; targetLightraceCopies: number; targetLightraceName: string | null; targetVersion: string | null } | undefined
+      const current = db.prepare('SELECT name, target_wishes AS targetWishes, target_character_copies AS targetCharacterCopies, target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName, target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName, target_version AS targetVersion FROM goals WHERE id = ?').get(goalId) as { name: string; targetWishes: number; targetCharacterCopies: number; targetWeaponCopies: number; targetWeaponName: string | null; targetLightraceCopies: number; targetLightraceName: string | null; targetVersion: string | null } | undefined
       if (!current) return undefined
       db.prepare(`
         UPDATE goals
-        SET name = ?, target_wishes = ?, target_character_copies = ?, capturing_radiance_counter = ?, target_weapon_copies = ?, target_weapon_name = ?, target_lightrace_copies = ?, target_lightrace_name = ?, target_version = ?
+        SET name = ?, target_wishes = ?, target_character_copies = ?, target_weapon_copies = ?, target_weapon_name = ?, target_lightrace_copies = ?, target_lightrace_name = ?, target_version = ?
         WHERE id = ?
-      `).run(name ?? current.name, targetWishes ?? current.targetWishes, targetCharacterCopies ?? current.targetCharacterCopies, capturingRadianceCounter ?? current.capturingRadianceCounter, targetWeaponCopies ?? current.targetWeaponCopies, targetWeaponName === undefined ? current.targetWeaponName : targetWeaponName, targetLightraceCopies ?? current.targetLightraceCopies, targetLightraceName === undefined ? current.targetLightraceName : targetLightraceName, targetVersion === undefined ? current.targetVersion : targetVersion, goalId)
+      `).run(name ?? current.name, targetWishes ?? current.targetWishes, targetCharacterCopies ?? current.targetCharacterCopies, targetWeaponCopies ?? current.targetWeaponCopies, targetWeaponName === undefined ? current.targetWeaponName : targetWeaponName, targetLightraceCopies ?? current.targetLightraceCopies, targetLightraceName === undefined ? current.targetLightraceName : targetLightraceName, targetVersion === undefined ? current.targetVersion : targetVersion, goalId)
 
       if (hasCharacters && validCharacters) {
         replaceGoalCharacters(db, goalId, validCharacters)

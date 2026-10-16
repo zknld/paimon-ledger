@@ -5,7 +5,7 @@ const LOG_COLUMNS = `
     daily_logs.log_date AS date, daily_logs.game_version AS version,
     daily_logs.primogems AS primos, daily_logs.direct_wishes AS wishes,
     daily_logs.pity, daily_logs.guaranteed,
-    daily_logs.capturing_radiance_guaranteed AS capturingRadianceGuaranteed,
+    daily_logs.capturing_radiance_counter AS capturingRadianceCounter,
     daily_logs.weapon_pity AS weaponPity, daily_logs.fate_points AS fatePoints,
     daily_logs.weapon_path_name AS weaponPathName,
     daily_logs.lightrace_pity AS lightracePity, daily_logs.lightrace_fate_points AS lightraceFatePoints,

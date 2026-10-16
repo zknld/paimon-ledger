@@ -22,7 +22,6 @@ type Goal = {
   name: string
   targetWishes: number
   targetCharacterCopies: number
-  capturingRadianceCounter: number
   targetWeaponCopies: number
   targetWeaponName: string | null
   targetVersion: string | null
@@ -67,7 +66,6 @@ export default function GoalsPage() {
     const body = {
       name: String(form.get('name') ?? ''),
       targetWishes: Number(form.get('targetWishes')),
-      capturingRadianceCounter: Number(form.get('capturingRadianceCounter') ?? 1),
       targetWeaponCopies: Number(form.get('targetWeaponCopies') ?? 0),
       targetWeaponName: String(form.get('targetWeaponName') ?? '').trim() || null,
       targetVersion: String(form.get('targetVersion') ?? '').trim() || null,
@@ -242,7 +240,6 @@ function GoalForm({ goal, error, onClose, onSubmit }: { goal: Goal | null; error
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="field sm:col-span-2"><span>Plan name</span><input required name="name" defaultValue={goal?.name ?? ''} placeholder="e.g. Columbina C3" /></label>
               <label className="field"><span>Savings target (wishes)</span><input required min="1" type="number" name="targetWishes" value={targetWishes} onChange={(event) => { setTargetEdited(true); setTargetWishes(event.target.value) }} /><span className="text-[11px] font-normal leading-relaxed text-muted-foreground">The number of wishes you want before pulling.</span></label>
-              <label className="field"><span>Character banner state</span><input required min="0" max="3" type="number" name="capturingRadianceCounter" defaultValue={goal?.capturingRadianceCounter ?? 1} /><span className="text-[11px] font-normal leading-relaxed text-muted-foreground">Capturing Radiance counter, from 0 to 3. New accounts start at 1.</span></label>
               <VersionPicker name="targetVersion" label="Target version" initialValue={goal?.targetVersion ?? ''} />
             </div>
           </section>

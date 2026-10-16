@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateAverageDailyPrimogemChange, calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost, getCharacterFiveStarProbability } from './calculations.ts'
+import { CAPTURING_RADIANCE_LEVEL_TWO_RATE, calculateAverageDailyPrimogemChange, calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateGoalProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadianceProbability, getCharacterFiveStarProbability } from './calculations.ts'
 import { getWin50Percent, hasPersonalGachaStats, normalizeUserStatsConfig } from './user-profile.ts'
 
 test('calculates the personal 50:50 rate from wins and attempts', () => {
@@ -91,7 +91,7 @@ test('uses pity, the featured rate, and known guarantees in the probability proj
   const fromZero = calculateGachaProjection({ targetCharacterCopies: 1 })
   const pitySeventy = calculateGachaProjection({ characterPity: 70, targetCharacterCopies: 1 })
   const guaranteedSoftPity = calculateGachaProjection({ characterPity: 74, characterGuaranteed: true, targetCharacterCopies: 1 })
-  const radianceGuaranteed = calculateGachaProjection({ characterPity: 74, capturingRadianceGuaranteed: true, targetCharacterCopies: 1 })
+  const radianceGuaranteed = calculateGachaProjection({ characterPity: 74, capturingRadianceCounter: 3, targetCharacterCopies: 1 })
 
   assert.ok(Math.abs(fromZero.expectedCharacterWishes - 93.45) < 0.02)
   assert.ok(Math.abs(pitySeventy.expectedCharacterWishes - 38.77) < 0.02)
@@ -118,11 +118,74 @@ test('uses optional character history to personalize the forecast', () => {
 
 test('uses Capturing Radiance only at the confirmed counter threshold', () => {
   const counterTwo = calculateGachaProjection({ capturingRadianceCounter: 2, targetCharacterCopies: 1 })
+  const counterOneAtHardPity = calculateGachaProjection({ capturingRadianceCounter: 1, targetCharacterCopies: 1, directWishes: 90 })
+  const counterTwoAtHardPity = calculateGachaProjection({ capturingRadianceCounter: 2, targetCharacterCopies: 1, directWishes: 90 })
   const counterThree = calculateGachaProjection({ capturingRadianceCounter: 3, targetCharacterCopies: 1, directWishes: 90 })
 
+  assert.equal(CAPTURING_RADIANCE_LEVEL_TWO_RATE, 0.1)
+  assert.equal(getCapturingRadianceProbability(1), 0)
+  assert.equal(getCapturingRadianceProbability(2), 0.1)
+  assert.equal(getCapturingRadianceProbability(3), 1)
+  assert.equal(getCapturingRadianceProbability(0), 0)
+  assert.equal(getCapturingRadianceEstimateLabel(2), 'Estimated 10%-35% (unofficial); model uses 10% by default')
   assert.equal(counterTwo.characterWorstCaseWishes, 180)
+  assert.ok(counterTwoAtHardPity.characterTargetProbability > counterOneAtHardPity.characterTargetProbability)
   assert.equal(counterThree.characterWorstCaseWishes, 90)
   assert.ok(counterThree.characterTargetProbability > 0.999)
+})
+
+test('ignores Capturing Radiance for the normally guaranteed next character', () => {
+  const counterOne = calculateGachaProjection({ characterGuaranteed: true, capturingRadianceCounter: 1, targetCharacterCopies: 1, directWishes: 90 })
+  const counterTwo = calculateGachaProjection({ characterGuaranteed: true, capturingRadianceCounter: 2, targetCharacterCopies: 1, directWishes: 90 })
+  const counterThree = calculateGachaProjection({ characterGuaranteed: true, capturingRadianceCounter: 3, targetCharacterCopies: 1, directWishes: 90 })
+
+  assert.equal(counterOne.characterTargetProbability, 1)
+  assert.equal(counterTwo.expectedCharacterWishes, counterOne.expectedCharacterWishes)
+  assert.equal(counterThree.expectedCharacterWishes, counterOne.expectedCharacterWishes)
+})
+
+test('counts the CR 3 guarantee after a normally guaranteed character', () => {
+  const twoCopies = calculateGachaProjection({
+    characterPity: 0,
+    characterGuaranteed: true,
+    capturingRadianceCounter: 3,
+    targetCharacterCopies: 2,
+    directWishes: 180,
+  })
+  const threeCopies = calculateGachaProjection({
+    characterPity: 0,
+    characterGuaranteed: true,
+    capturingRadianceCounter: 3,
+    targetCharacterCopies: 3,
+    directWishes: 180,
+  })
+  const goalProjection = calculateGoalProjection({
+    availableWishes: 180,
+    character: {
+      characterPity: 0,
+      characterGuaranteed: true,
+      capturingRadianceCounter: 3,
+      targetCharacterCopies: 2,
+    },
+    weapon: { weaponPity: 0, fatePoints: 0, targetCopies: 0 },
+  })
+
+  assert.equal(twoCopies.characterWorstCaseWishes, 180)
+  assert.equal(twoCopies.guaranteedCharacterCopies, 2)
+  assert.equal(twoCopies.missingWorstCase, 0)
+  assert.ok(twoCopies.characterTargetProbability > 0.999)
+  assert.equal(threeCopies.characterWorstCaseWishes, 360)
+  assert.equal(threeCopies.guaranteedCharacterCopies, 2)
+  assert.equal(goalProjection.worstCaseWishes, 180)
+  assert.equal(goalProjection.targetProbability, twoCopies.characterTargetProbability)
+})
+
+test('keeps Capturing Radiance out of weapon projections', () => {
+  const weapon = { weaponPity: 20, fatePoints: 0, targetCopies: 1 }
+  const counterOne = calculateGoalProjection({ availableWishes: 90, character: { targetCharacterCopies: 0, capturingRadianceCounter: 1 }, weapon })
+  const counterThree = calculateGoalProjection({ availableWishes: 90, character: { targetCharacterCopies: 0, capturingRadianceCounter: 3 }, weapon })
+
+  assert.deepEqual(counterThree, counterOne)
 })
 
 test('keeps multi-copy character costs cumulative across Capturing Radiance states', () => {
@@ -131,6 +194,18 @@ test('keeps multi-copy character costs cumulative across Capturing Radiance stat
 
   assert.ok(fourCopies.expectedCharacterWishes > oneCopy.expectedCharacterWishes)
   assert.ok(fourCopies.characterP80Wishes > oneCopy.characterP80Wishes)
+})
+
+test('resets the CR loss streak on a 50/50 win but preserves it through a guaranteed copy', () => {
+  const oneGuaranteedCopy = calculateGachaProjection({ characterGuaranteed: true, targetCharacterCopies: 1 })
+  const oneStandardCopy = calculateGachaProjection({ targetCharacterCopies: 1 })
+  const threeCopies = calculateGachaProjection({
+    characterGuaranteed: true,
+    capturingRadianceCounter: 3,
+    targetCharacterCopies: 3,
+  })
+
+  assert.ok(Math.abs(threeCopies.expectedCharacterWishes - (2 * oneGuaranteedCopy.expectedCharacterWishes + oneStandardCopy.expectedCharacterWishes)) < 1e-10)
 })
 
 test('applies the documented character soft-pity model at its boundaries', () => {
@@ -165,6 +240,53 @@ test('calculates the strict weapon ceiling from hard pity and Fate Points', () =
     guaranteedCopies: 2,
     missingWorstCase: 0,
   })
+})
+
+test('uses the personal weapon rate and pity average in both weapon forecasts', () => {
+  const weaponInput = { weaponPity: 20, fatePoints: 0, targetCopies: 1, availableWishes: 100 }
+  const standard = calculateWeaponGuaranteedCost(weaponInput)
+  const personal = calculateWeaponGuaranteedCost({
+    ...weaponInput,
+    weaponProfile: { pityAverage: 52, win50Percent: 60 },
+  })
+  const standardGoal = calculateGoalProjection({
+    availableWishes: 100,
+    character: { targetCharacterCopies: 0 },
+    weapon: weaponInput,
+  })
+  const personalGoal = calculateGoalProjection({
+    availableWishes: 100,
+    character: { targetCharacterCopies: 0 },
+    weapon: { ...weaponInput, weaponProfile: { pityAverage: 52, win50Percent: 60 } },
+  })
+
+  assert.notEqual(personal.expectedWishes, standard.expectedWishes)
+  assert.notEqual(personal.targetProbability, standard.targetProbability)
+  assert.equal(personal.worstCaseWishes, standard.worstCaseWishes)
+  assert.equal(personal.guaranteedCopies, standard.guaranteedCopies)
+  assert.ok(Math.abs(personalGoal.expectedWishes - personal.expectedWishes) < 1e-10)
+  assert.equal(personalGoal.targetProbability, personal.targetProbability)
+})
+
+test('projects character and weapon targets against one shared wish budget', () => {
+  const characterInput = {
+    characterPity: 20,
+    targetCharacterCopies: 1,
+    capturingRadianceCounter: 1,
+    characterProfile: { win50Percent: 40 },
+  }
+  const weaponInput = { weaponPity: 20, fatePoints: 0, targetCopies: 1 }
+  const characterOnly = calculateGachaProjection({ ...characterInput, directWishes: 100 })
+  const weaponOnly = calculateWeaponGuaranteedCost({ ...weaponInput, availableWishes: 100 })
+  const withoutWeapon = calculateGoalProjection({ availableWishes: 100, character: characterInput, weapon: { ...weaponInput, targetCopies: 0 } })
+  const combined = calculateGoalProjection({ availableWishes: 100, character: characterInput, weapon: weaponInput })
+
+  assert.equal(withoutWeapon.targetProbability, characterOnly.characterTargetProbability)
+  assert.equal(withoutWeapon.expectedWishes, characterOnly.expectedCharacterWishes)
+  assert.ok(Math.abs(combined.expectedWishes - characterOnly.expectedCharacterWishes - weaponOnly.expectedWishes) < 1e-10)
+  assert.equal(combined.worstCaseWishes, characterOnly.characterWorstCaseWishes + weaponOnly.worstCaseWishes)
+  assert.ok(combined.targetProbability < characterOnly.characterTargetProbability)
+  assert.ok(combined.targetProbability < weaponOnly.targetProbability)
 })
 
 test('models Lightrace as a separate 50/50 path with its own Fate Point', () => {

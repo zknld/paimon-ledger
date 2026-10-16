@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS daily_logs (
   pity INTEGER NOT NULL CHECK (pity BETWEEN 0 AND 89),
   guaranteed INTEGER NOT NULL DEFAULT 0 CHECK (guaranteed IN (0, 1)),
   capturing_radiance_guaranteed INTEGER NOT NULL DEFAULT 0 CHECK (capturing_radiance_guaranteed IN (0, 1)),
+  capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 1 AND 3),
   weapon_pity INTEGER NOT NULL DEFAULT 0 CHECK (weapon_pity BETWEEN 0 AND 79),
   fate_points INTEGER NOT NULL DEFAULT 0 CHECK (fate_points IN (0, 1)),
   weapon_path_name TEXT,

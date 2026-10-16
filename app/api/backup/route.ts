@@ -8,7 +8,6 @@ function readBackup() {
   const goals = db.prepare(`
     SELECT id, name, target_wishes AS targetWishes,
       target_character_copies AS targetCharacterCopies,
-      capturing_radiance_counter AS capturingRadianceCounter,
       target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName,
       target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName,
       target_version AS targetVersion, status
@@ -51,7 +50,7 @@ function readBackup() {
       logs: db.prepare(`
         SELECT log_date AS date, game_version AS version, primogems AS primos,
           direct_wishes AS wishes, pity, guaranteed,
-          capturing_radiance_guaranteed AS capturingRadianceGuaranteed,
+          capturing_radiance_counter AS capturingRadianceCounter,
           weapon_pity AS weaponPity, fate_points AS fatePoints,
           weapon_path_name AS weaponPathName,
           lightrace_pity AS lightracePity, lightrace_fate_points AS lightraceFatePoints,

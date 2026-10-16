@@ -16,6 +16,7 @@ export type BackupLog = {
   pity: number
   guaranteed: boolean | number
   capturingRadianceGuaranteed?: boolean | number
+  capturingRadianceCounter?: number
   weaponPity?: number
   fatePoints?: number
   weaponPathName?: string | null
@@ -75,6 +76,7 @@ function isValidLog(value: unknown): value is BackupLog {
     Number.isInteger(value.wishes) && Number(value.wishes) >= 0 &&
     Number.isInteger(value.pity) && Number(value.pity) >= 0 && Number(value.pity) <= 89 &&
     (value.capturingRadianceGuaranteed === undefined || typeof value.capturingRadianceGuaranteed === 'boolean' || value.capturingRadianceGuaranteed === 0 || value.capturingRadianceGuaranteed === 1) &&
+    (value.capturingRadianceCounter === undefined || (Number.isInteger(value.capturingRadianceCounter) && Number(value.capturingRadianceCounter) >= 1 && Number(value.capturingRadianceCounter) <= 3)) &&
     (value.weaponPity === undefined || (Number.isInteger(value.weaponPity) && Number(value.weaponPity) >= 0 && Number(value.weaponPity) <= 79)) &&
     (value.fatePoints === undefined || (Number.isInteger(value.fatePoints) && (value.fatePoints === 0 || value.fatePoints === 1))) &&
     (value.weaponPathName === undefined || value.weaponPathName === null || typeof value.weaponPathName === 'string') &&
@@ -126,9 +128,27 @@ function isValidSettings(value: unknown): value is UserProfileSettings {
 }
 
 function ensureCapturingRadianceCounter(database: Database.Database) {
-  const columns = database.prepare('PRAGMA table_info(goals)').all() as Array<{ name: string }>
-  if (!columns.some((column) => column.name === 'capturing_radiance_counter')) {
+  const goalColumns = database.prepare('PRAGMA table_info(goals)').all() as Array<{ name: string }>
+  if (!goalColumns.some((column) => column.name === 'capturing_radiance_counter')) {
     database.exec('ALTER TABLE goals ADD COLUMN capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 0 AND 3)')
+  }
+  const logColumns = database.prepare('PRAGMA table_info(daily_logs)').all() as Array<{ name: string }>
+  if (!logColumns.some((column) => column.name === 'capturing_radiance_guaranteed')) {
+    database.exec('ALTER TABLE daily_logs ADD COLUMN capturing_radiance_guaranteed INTEGER NOT NULL DEFAULT 0 CHECK (capturing_radiance_guaranteed IN (0, 1))')
+  }
+  if (!logColumns.some((column) => column.name === 'capturing_radiance_counter')) {
+    database.exec('ALTER TABLE daily_logs ADD COLUMN capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 1 AND 3)')
+    database.exec(`
+      UPDATE daily_logs
+      SET capturing_radiance_counter = CASE
+        WHEN capturing_radiance_guaranteed = 1 THEN 3
+        ELSE COALESCE((
+          SELECT CASE WHEN goals.capturing_radiance_counter < 1 THEN 1 ELSE goals.capturing_radiance_counter END
+          FROM goals
+          WHERE goals.id = daily_logs.goal_id
+        ), 1)
+      END
+    `)
   }
 }
 
@@ -169,8 +189,8 @@ export function importBackup(database: Database.Database, payload: unknown) {
       VALUES (?, ?, ?, ?, ?)
     `)
     const insertLog = database.prepare(`
-      INSERT INTO daily_logs (goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed, capturing_radiance_guaranteed, weapon_pity, fate_points, weapon_path_name, lightrace_pity, lightrace_fate_points, lightrace_path_name)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO daily_logs (goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed, capturing_radiance_guaranteed, capturing_radiance_counter, weapon_pity, fate_points, weapon_path_name, lightrace_pity, lightrace_fate_points, lightrace_path_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
 
     for (const goal of goals) {
@@ -179,7 +199,9 @@ export function importBackup(database: Database.Database, payload: unknown) {
         insertCharacter.run(result.lastInsertRowid, character.name.trim(), character.constellations, character.currentConstellations ?? null, character.releaseVersion || null)
       }
       for (const log of goal.logs) {
-        insertLog.run(result.lastInsertRowid, log.date, log.version, log.primos, log.wishes, log.pity, log.guaranteed ? 1 : 0, log.capturingRadianceGuaranteed ? 1 : 0, log.weaponPity ?? 0, log.fatePoints ?? 0, log.weaponPathName || null, log.lightracePity ?? 0, log.lightraceFatePoints ?? 0, log.lightracePathName || null)
+        const legacyCounter = Math.max(1, Math.min(3, goal.capturingRadianceCounter ?? 1))
+        const capturingRadianceCounter = log.capturingRadianceCounter ?? (log.capturingRadianceGuaranteed ? 3 : legacyCounter)
+        insertLog.run(result.lastInsertRowid, log.date, log.version, log.primos, log.wishes, log.pity, log.guaranteed ? 1 : 0, 0, capturingRadianceCounter, log.weaponPity ?? 0, log.fatePoints ?? 0, log.weaponPathName || null, log.lightracePity ?? 0, log.lightraceFatePoints ?? 0, log.lightracePathName || null)
       }
     }
   })

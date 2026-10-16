@@ -18,13 +18,13 @@ export async function POST(request: Request) {
   const wishes = Number(body?.wishes)
   const pity = Number(body?.pity)
   const guaranteed = body?.guaranteed ? 1 : 0
-  const capturingRadianceGuaranteed = body?.capturingRadianceGuaranteed ? 1 : 0
+  const capturingRadianceCounter = Number(body?.capturingRadianceCounter ?? 1)
   const weaponPity = Number(body?.weaponPity ?? 0)
   const fatePoints = Number(body?.fatePoints ?? 0)
   const lightracePity = Number(body?.lightracePity ?? 0)
   const lightraceFatePoints = Number(body?.lightraceFatePoints ?? 0)
 
-  if (!Number.isInteger(goalId) || goalId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
+  if (!Number.isInteger(goalId) || goalId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 1 || capturingRadianceCounter > 3 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
     return NextResponse.json({ error: 'The log entry contains invalid data.' }, { status: 400 })
   }
 
@@ -34,16 +34,16 @@ export async function POST(request: Request) {
 
   try {
     const result = db.prepare(`
-      INSERT INTO daily_logs (goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed, capturing_radiance_guaranteed, weapon_pity, fate_points, weapon_path_name, lightrace_pity, lightrace_fate_points, lightrace_path_name)
+      INSERT INTO daily_logs (goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed, capturing_radiance_counter, weapon_pity, fate_points, weapon_path_name, lightrace_pity, lightrace_fate_points, lightrace_path_name)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(goalId, date, version, primos, wishes, pity, guaranteed, capturingRadianceGuaranteed, weaponPity, fatePoints, goal.weaponPathName, lightracePity, lightraceFatePoints, goal.lightracePathName)
+    `).run(goalId, date, version, primos, wishes, pity, guaranteed, capturingRadianceCounter, weaponPity, fatePoints, goal.weaponPathName, lightracePity, lightraceFatePoints, goal.lightracePathName)
 
     const log = db.prepare(`
       SELECT daily_logs.id, daily_logs.goal_id AS goalId, goals.name AS goalName,
         daily_logs.log_date AS date, daily_logs.game_version AS version,
         daily_logs.primogems AS primos, daily_logs.direct_wishes AS wishes,
         daily_logs.pity, daily_logs.guaranteed,
-        daily_logs.capturing_radiance_guaranteed AS capturingRadianceGuaranteed,
+        daily_logs.capturing_radiance_counter AS capturingRadianceCounter,
         daily_logs.weapon_pity AS weaponPity, daily_logs.fate_points AS fatePoints,
         daily_logs.weapon_path_name AS weaponPathName,
         daily_logs.lightrace_pity AS lightracePity, daily_logs.lightrace_fate_points AS lightraceFatePoints,
@@ -71,7 +71,7 @@ export async function PATCH(request: Request) {
   const wishes = Number(body?.wishes)
   const pity = Number(body?.pity)
   const guaranteed = body?.guaranteed ? 1 : 0
-  const capturingRadianceGuaranteed = body?.capturingRadianceGuaranteed ? 1 : 0
+  const capturingRadianceCounter = Number(body?.capturingRadianceCounter)
   const weaponPity = Number(body?.weaponPity)
   const fatePoints = Number(body?.fatePoints)
   const lightracePity = Number(body?.lightracePity)
@@ -80,7 +80,7 @@ export async function PATCH(request: Request) {
   if (!Number.isInteger(logId) || logId <= 0) {
     return NextResponse.json({ error: 'A valid log entry ID is required.' }, { status: 400 })
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 1 || capturingRadianceCounter > 3 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
     return NextResponse.json({ error: 'The log entry contains invalid data.' }, { status: 400 })
   }
 
@@ -91,10 +91,10 @@ export async function PATCH(request: Request) {
     db.prepare(`
       UPDATE daily_logs
       SET log_date = ?, game_version = ?, primogems = ?, direct_wishes = ?, pity = ?,
-        guaranteed = ?, capturing_radiance_guaranteed = ?, weapon_pity = ?, fate_points = ?,
+        guaranteed = ?, capturing_radiance_guaranteed = 0, capturing_radiance_counter = ?, weapon_pity = ?, fate_points = ?,
         lightrace_pity = ?, lightrace_fate_points = ?
       WHERE id = ?
-    `).run(date, version, primos, wishes, pity, guaranteed, capturingRadianceGuaranteed, weaponPity, fatePoints, lightracePity, lightraceFatePoints, logId)
+    `).run(date, version, primos, wishes, pity, guaranteed, capturingRadianceCounter, weaponPity, fatePoints, lightracePity, lightraceFatePoints, logId)
   } catch (error) {
     if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {
       return NextResponse.json({ error: 'A log entry already exists for this goal on that date.' }, { status: 409 })

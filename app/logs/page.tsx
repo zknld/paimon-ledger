@@ -7,6 +7,7 @@ import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { notifySidebarDataChanged, Sidebar } from '@/components/sidebar'
 import { fetchJson } from '@/lib/client-fetch'
+import { getCapturingRadianceEstimateLabel } from '@/lib/calculations'
 
 type Log = {
   id: number
@@ -18,9 +19,11 @@ type Log = {
   wishes: number
   pity: number
   guaranteed: boolean
-  capturingRadianceGuaranteed: boolean
+  capturingRadianceCounter: number
   weaponPity: number
   fatePoints: number
+  lightracePity: number
+  lightraceFatePoints: number
 }
 
 export default function LogsPage() {
@@ -60,10 +63,12 @@ export default function LogsPage() {
       primos: Number(form.get('primos')),
       wishes: Number(form.get('wishes')),
       pity: Number(form.get('pity')),
-      guaranteed: form.has('guaranteed'),
-      capturingRadianceGuaranteed: form.has('capturingRadianceGuaranteed'),
+      guaranteed: form.get('lastCharacterFiveStar') === 'standard',
+      capturingRadianceCounter: Number(form.get('capturingRadianceCounter')),
       weaponPity: Number(form.get('weaponPity')),
       fatePoints: Number(form.get('fatePoints')),
+      lightracePity: editingLog.lightracePity,
+      lightraceFatePoints: editingLog.lightraceFatePoints,
     }
     const response = await fetch(`/api/logs?id=${editingLog.id}`, {
       method: 'PATCH',
@@ -195,9 +200,9 @@ export default function LogsPage() {
                             >
                               {log.guaranteed ? 'Guaranteed' : 'Not Guaranteed'}
                             </span>
-                            {Boolean(log.capturingRadianceGuaranteed) && (
+                            {log.capturingRadianceCounter >= 1 && (
                               <span className="inline-flex items-center rounded-full bg-accent-secondary/10 border border-accent-secondary/20 px-2 py-0.5 text-[10px] font-bold text-accent-secondary">
-                                CR Guaranteed
+                                CR {log.capturingRadianceCounter} · {getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)} {log.guaranteed ? '· held during guarantee' : 'if you lose the 50/50'}
                               </span>
                             )}
                           </div>
@@ -241,13 +246,15 @@ export default function LogsPage() {
         </section>
       </div>
       {editingLog && (
-        <LogEditDialog log={editingLog} error={editError} onClose={() => { setEditingLog(null); setEditError('') }} onSubmit={saveLog} />
+        <LogEditDialog key={editingLog.id} log={editingLog} error={editError} onClose={() => { setEditingLog(null); setEditError('') }} onSubmit={saveLog} />
       )}
     </main>
   )
 }
 
 function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: string; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+  const [standardLastFiveStar, setStandardLastFiveStar] = useState(Boolean(log.guaranteed))
+
   return (
     <AppDialog ariaLabel={`Edit entry from ${log.date}`} onClose={onClose}>
       <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
@@ -275,8 +282,28 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
             <p className="eyebrow">Character banner</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="field"><span>Character pity</span><input required min="0" max="89" type="number" name="pity" defaultValue={log.pity} /></label>
-              <label className="flex min-h-10 items-center gap-3 text-sm"><input type="checkbox" name="guaranteed" defaultChecked={Boolean(log.guaranteed)} className="size-4 accent-[var(--accent)]" /> 5★ guaranteed</label>
-              <label className="flex min-h-10 items-center gap-3 text-sm sm:col-span-2"><input type="checkbox" name="capturingRadianceGuaranteed" defaultChecked={Boolean(log.capturingRadianceGuaranteed)} className="size-4 accent-[var(--accent)]" /> Capturing Radiance guaranteed</label>
+              <fieldset className="min-w-0 sm:col-span-2">
+                <legend className="text-xs font-medium">Was your last 5★ on the character banner the featured character or a standard character?</legend>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <label className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-background px-3 text-sm"><input type="radio" name="lastCharacterFiveStar" value="promotional" checked={!standardLastFiveStar} onChange={() => setStandardLastFiveStar(false)} className="size-4 accent-[var(--accent)]" /> Featured character</label>
+                  <label className="flex min-h-11 items-center gap-2.5 rounded-lg border border-border bg-background px-3 text-sm"><input type="radio" name="lastCharacterFiveStar" value="standard" checked={standardLastFiveStar} onChange={() => setStandardLastFiveStar(true)} className="size-4 accent-[var(--accent)]" /> Standard character</label>
+                </div>
+              </fieldset>
+              {standardLastFiveStar ? (
+                <>
+                  <input type="hidden" name="capturingRadianceCounter" value={log.capturingRadianceCounter} />
+                  <p role="status" className="rounded-lg border border-accent-secondary/25 bg-accent-secondary/5 px-3 py-3 text-sm leading-relaxed text-foreground sm:col-span-2">You have an active guarantee. Your next 5★ will be the featured character by guarantee. Capturing Radiance does not apply. Guaranteed featured characters do not count as 50/50 wins and do not break the streak.<span className="mt-1 block text-xs text-muted-foreground">CR {log.capturingRadianceCounter} · {getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)} held for a future lost 50/50.</span></p>
+                </>
+              ) : (
+                <label className="field sm:col-span-2">
+                  <span>How many times have you lost the 50/50 since your last 50/50 WIN?</span>
+                  <select required name="capturingRadianceCounter" defaultValue={log.capturingRadianceCounter}>
+                    <option value="1">None</option><option value="2">Once</option><option value="3">Twice</option>
+                  </select>
+                  <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">CR {log.capturingRadianceCounter} · Activation chance: {getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)}</span>
+                  <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">Note: Wins obtained through a guarantee do NOT count as 50/50 wins and do NOT break the streak.</span>
+                </label>
+              )}
             </div>
           </section>
           <details className="border-t border-border pt-4">

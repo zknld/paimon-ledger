@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Database from 'better-sqlite3'
-import { BackupImportError, importBackup } from './backup-import.ts'
+import { BackupImportError, importBackup, type BackupPayload } from './backup-import.ts'
 
 function createDatabase() {
   const database = new Database(':memory:')
@@ -90,7 +90,7 @@ function validBackup(name = 'Restored') {
       targetVersion: null,
       status: 'active',
       characters: [{ name: 'New character', constellations: 6, currentConstellations: 2, releaseVersion: null }],
-      logs: [{ date: '2026-09-24', version: '7.1 phase 1', primos: 160, wishes: 1, pity: 20, guaranteed: 1, capturingRadianceGuaranteed: 1, weaponPity: 12, fatePoints: 1, weaponPathName: 'Target weapon', lightracePity: 10, lightraceFatePoints: 1, lightracePathName: 'Lightrace item' }],
+      logs: [{ date: '2026-09-24', version: '7.1 phase 1', primos: 160, wishes: 1, pity: 20, guaranteed: 1, capturingRadianceCounter: 2, weaponPity: 12, fatePoints: 1, weaponPathName: 'Target weapon', lightracePity: 10, lightraceFatePoints: 1, lightracePathName: 'Lightrace item' }],
     }],
   }
 }
@@ -104,7 +104,23 @@ test('replaces goals and restores linked characters and logs', () => {
     assert.deepEqual(database.prepare('SELECT name FROM goal_characters').all(), [{ name: 'New character' }])
     assert.deepEqual(database.prepare('SELECT target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName, target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName FROM goals').all(), [{ targetWeaponCopies: 1, targetWeaponName: 'Target weapon', targetLightraceCopies: 1, targetLightraceName: 'Lightrace item' }])
     assert.deepEqual(database.prepare('SELECT current_constellations AS currentConstellations FROM goal_characters').all(), [{ currentConstellations: 2 }])
-    assert.deepEqual(database.prepare('SELECT log_date AS date, guaranteed, capturing_radiance_guaranteed AS capturingRadianceGuaranteed, weapon_pity AS weaponPity, fate_points AS fatePoints, weapon_path_name AS weaponPathName, lightrace_pity AS lightracePity, lightrace_fate_points AS lightraceFatePoints, lightrace_path_name AS lightracePathName FROM daily_logs').all(), [{ date: '2026-09-24', guaranteed: 1, capturingRadianceGuaranteed: 1, weaponPity: 12, fatePoints: 1, weaponPathName: 'Target weapon', lightracePity: 10, lightraceFatePoints: 1, lightracePathName: 'Lightrace item' }])
+    assert.deepEqual(database.prepare('SELECT log_date AS date, guaranteed, capturing_radiance_guaranteed AS capturingRadianceGuaranteed, capturing_radiance_counter AS capturingRadianceCounter, weapon_pity AS weaponPity, fate_points AS fatePoints, weapon_path_name AS weaponPathName, lightrace_pity AS lightracePity, lightrace_fate_points AS lightraceFatePoints, lightrace_path_name AS lightracePathName FROM daily_logs').all(), [{ date: '2026-09-24', guaranteed: 1, capturingRadianceGuaranteed: 0, capturingRadianceCounter: 2, weaponPity: 12, fatePoints: 1, weaponPathName: 'Target weapon', lightracePity: 10, lightraceFatePoints: 1, lightracePathName: 'Lightrace item' }])
+  } finally {
+    database.close()
+  }
+})
+
+test('imports legacy Capturing Radiance guarantees as counter three', () => {
+  const database = createDatabase()
+  const backup = validBackup() as BackupPayload
+  const legacyLog = backup.goals?.[0]?.logs[0]
+  assert.ok(legacyLog)
+  delete legacyLog.capturingRadianceCounter
+  legacyLog.capturingRadianceGuaranteed = 1
+
+  try {
+    importBackup(database, backup)
+    assert.deepEqual(database.prepare('SELECT capturing_radiance_counter AS counter FROM daily_logs').all(), [{ counter: 3 }])
   } finally {
     database.close()
   }
