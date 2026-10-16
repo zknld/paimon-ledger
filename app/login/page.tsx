@@ -37,7 +37,7 @@ export default function LoginPage() {
     <main className="grid min-h-screen place-items-center bg-background px-5 py-10 text-foreground">
       <section className="w-full max-w-sm">
         <div className="mb-8 flex items-center gap-3">
-          <Image src="/favicon.svg" alt="" aria-hidden="true" width={44} height={44} className="size-11 object-contain" />
+          <Image src="/assets/wish.png" alt="" aria-hidden="true" width={44} height={44} className="size-11 object-contain" />
           <div>
             <p className="font-display text-xl font-semibold leading-none">Paimon's <span className="text-accent">Ledger</span></p>
             <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Wish savings planner</p>

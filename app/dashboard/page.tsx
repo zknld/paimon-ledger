@@ -328,14 +328,14 @@ export default function Page() {
               value={`${current.pity}`}
               detail={current.guaranteed ? '✨ Guaranteed next 5★' : 'Hard pity at 90'}
               icon={Zap}
-              accent="blue"
+              accent="purple"
             />
             <MetricCard
               label="Daily Pace"
               value={averageDailyPrimogemGain === null ? '—' : <PrimogemAmount value={formatNumber(Math.abs(averageDailyPrimogemGain))} iconClassName="size-6" />}
               detail={averageDailyPrimogemGain === null ? 'Requires logs on different dates' : averageDailyPrimogemGain > 0 ? 'Average primogems gained per day' : averageDailyPrimogemGain < 0 ? 'Average primogems spent per day' : 'No average primogem change per day'}
               icon={TrendingUp}
-              accent="green"
+              accent="orange"
             />
           </div>
 
@@ -366,7 +366,7 @@ export default function Page() {
 
                 <div className="mt-4 h-3.5 overflow-hidden rounded-full bg-muted/60 p-0.5 ring-1 ring-border/40">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-accent via-amber-400 to-yellow-300 shadow-sm transition-all duration-500"
+                    className="h-full rounded-full bg-gradient-to-r from-accent via-accent-mid to-accent-secondary shadow-sm transition-all duration-500"
                     style={{ width: `${progress}%` }}
                   />
                 </div>
@@ -506,6 +506,8 @@ export default function Page() {
                       className={`rounded-xl border p-4 transition-all ${
                         status === 'current'
                           ? 'border-accent/60 bg-accent/10 shadow-sm ring-1 ring-accent/20'
+                          : status === 'upcoming'
+                          ? 'border-accent-secondary/30 bg-accent-secondary/5 hover:border-accent-secondary/50'
                           : 'border-border/70 bg-card/50 hover:border-border'
                       }`}
                     >
@@ -516,7 +518,7 @@ export default function Page() {
                             status === 'current'
                               ? 'bg-accent text-accent-foreground'
                               : status === 'upcoming'
-                              ? 'border border-sky-500/20 bg-sky-500/10 text-sky-400'
+                              ? 'border border-accent-secondary/20 bg-accent-secondary/10 text-accent-secondary'
                               : 'bg-muted text-muted-foreground'
                           }`}
                         >
@@ -578,7 +580,7 @@ function MetricCard({
       <div className="flex items-center justify-between">
         <p className="eyebrow">{label}</p>
         <span className={`metric-icon metric-${accent} rounded-xl bg-accent/10 p-2 text-accent`}>
-          <Icon className="size-4" />
+          <Icon className={`size-4 ${accent === 'blue' ? 'text-accent-secondary' : ''}`} />
         </span>
       </div>
       <div className="mt-3 font-display text-3xl font-bold tracking-tight">{value}</div>
@@ -615,7 +617,7 @@ function TargetVersionCountdown({ targetVersion }: { targetVersion: string }) {
   return (
     <div className="mt-6 flex items-center justify-between gap-3 border-t border-border/60 pt-4" aria-label={`Countdown to target version ${targetVersion}`}>
       <div className="flex min-w-0 items-center gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-amber-400/20 bg-amber-400/10 text-amber-300">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-accent-secondary/20 bg-accent-secondary/10 text-accent-secondary">
           <CalendarDays className="size-4" />
         </span>
         <div className="min-w-0">

@@ -36,6 +36,7 @@ RUN groupadd --system --gid 1001 nodejs \
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --chown=nextjs:nodejs SPARKLE.ENV ./SPARKLE.ENV
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/
 
 RUN rm -rf /app/data && install -d -o nextjs -g nodejs /app/data

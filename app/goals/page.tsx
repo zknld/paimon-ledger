@@ -173,7 +173,7 @@ export default function GoalsPage() {
 
 function GoalCard({ goal, selected, onSelect, onEdit, onActivate, onDelete }: { goal: Goal; selected: boolean; onSelect: () => void; onEdit: () => void; onActivate: () => void; onDelete: () => void }) {
   return (
-    <article className={`panel p-5 transition-all hover:-translate-y-0.5 ${selected ? 'border-accent/60 shadow-[0_12px_35px_rgba(216,107,79,0.1)]' : ''}`}>
+    <article className={`panel p-5 transition-all hover:-translate-y-0.5 ${selected ? 'border-accent/60 shadow-[0_12px_35px_rgba(239,175,255,0.12)]' : ''}`}>
       <button
         type="button"
         onClick={onSelect}

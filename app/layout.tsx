@@ -15,21 +15,14 @@ export const metadata: Metadata = {
   description: 'Plan your savings, track pity, and get ready for upcoming Genshin Impact banners.',
   manifest: '/site.webmanifest',
   icons: {
-    icon: [
-      { url: '/favicon.svg', type: 'image/svg+xml' },
-      { url: '/favicon-96x96.png', type: 'image/png', sizes: '96x96' },
-      { url: '/favicon.ico', type: 'image/x-icon' },
-    ],
-    apple: '/apple-touch-icon.png',
+    icon: '/assets/wish.png',
+    apple: '/assets/wish.png',
   },
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f6f6f3' },
-    { media: '(prefers-color-scheme: dark)', color: '#222321' },
-  ],
+  colorScheme: 'dark',
+  themeColor: '#211f27',
 }
 
 export default function RootLayout({

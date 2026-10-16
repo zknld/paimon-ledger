@@ -196,7 +196,7 @@ export default function LogsPage() {
                               {log.guaranteed ? 'Guaranteed' : 'Not Guaranteed'}
                             </span>
                             {Boolean(log.capturingRadianceGuaranteed) && (
-                              <span className="inline-flex items-center rounded-full bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-400">
+                              <span className="inline-flex items-center rounded-full bg-accent-secondary/10 border border-accent-secondary/20 px-2 py-0.5 text-[10px] font-bold text-accent-secondary">
                                 CR Guaranteed
                               </span>
                             )}
