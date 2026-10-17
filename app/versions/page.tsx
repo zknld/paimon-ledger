@@ -1,17 +1,7 @@
 'use client'
 
 import { CalendarDays } from 'lucide-react'
-import { Sidebar } from '@/components/sidebar'
-import { gameVersions, getVersionStatus } from '@/lib/versions'
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('en-US', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${value}T12:00:00Z`))
-}
+import { formatSpanishDate, gameVersions, getVersionStatus } from '@/lib/versions'
 
 function getStatusLabel(status: ReturnType<typeof getVersionStatus>) {
   if (status === 'upcoming') return 'Estimated date'
@@ -23,7 +13,6 @@ export default function VersionsPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
-        <Sidebar activeView="versions" />
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           <header>
             <p className="eyebrow">Release schedule</p>
@@ -54,7 +43,7 @@ export default function VersionsPage() {
                       <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">Phase {version.phase}</span>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {formatDate(version.startsOn)} – {formatDate(version.endsOn)}
+                      {formatSpanishDate(version.startsOn)} – {formatSpanishDate(version.endsOn)}
                     </p>
                     <span
                       className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold sm:justify-self-end ${

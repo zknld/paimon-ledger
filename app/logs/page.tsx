@@ -5,9 +5,10 @@ import { Pencil, Search, Trash2, X } from 'lucide-react'
 import { AppDialog } from '@/components/app-dialog'
 import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
-import { notifySidebarDataChanged, Sidebar } from '@/components/sidebar'
+import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
 import { fetchJson } from '@/lib/client-fetch'
 import { getCapturingRadianceEstimateLabel } from '@/lib/calculations'
+import { formatSpanishDate, parseSpanishDate } from '@/lib/versions'
 
 type Log = {
   id: number
@@ -35,10 +36,16 @@ export default function LogsPage() {
   const [editError, setEditError] = useState('')
 
   useEffect(() => {
-    fetchJson<Log[]>('/api/logs', 'Could not load log entries.')
-      .then((nextLogs) => setLogs(nextLogs))
-      .catch((loadError: Error) => setError(loadError.message))
-      .finally(() => setIsLoading(false))
+    function loadLogs() {
+      fetchJson<Log[]>('/api/logs', 'Could not load log entries.')
+        .then((nextLogs) => setLogs(nextLogs))
+        .catch((loadError: Error) => setError(loadError.message))
+        .finally(() => setIsLoading(false))
+    }
+
+    loadLogs()
+    window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
+    return () => window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
   }, [])
 
   async function removeLog(id: number) {
@@ -57,8 +64,14 @@ export default function LogsPage() {
     if (!editingLog) return
 
     const form = new FormData(event.currentTarget)
+    const date = parseSpanishDate(String(form.get('date') ?? ''))
+    if (!date) {
+      setEditError('Enter a valid date in DD/MM/YYYY format.')
+      return
+    }
+
     const updatedLog = {
-      date: String(form.get('date') ?? ''),
+      date,
       version: String(form.get('version') ?? '').trim(),
       primos: Number(form.get('primos')),
       wishes: Number(form.get('wishes')),
@@ -91,6 +104,7 @@ export default function LogsPage() {
     const query = search.toLowerCase()
     return (
       log.date.includes(query) ||
+      formatSpanishDate(log.date).includes(query) ||
       log.version.toLowerCase().includes(query) ||
       log.goalName.toLowerCase().includes(query)
     )
@@ -99,8 +113,6 @@ export default function LogsPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
-        <Sidebar activeView="logs" />
-
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           <header>
             <p className="eyebrow">Logbook</p>
@@ -179,7 +191,7 @@ export default function LogsPage() {
                   <tbody>
                     {filteredLogs.map((log) => (
                       <tr key={log.id} className="transition-colors hover:bg-muted/30 [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-border/60">
-                        <td className="py-3.5 font-semibold text-foreground whitespace-nowrap">{log.date}</td>
+                        <td className="py-3.5 font-semibold text-foreground whitespace-nowrap">{formatSpanishDate(log.date)}</td>
                         <td className="max-w-56 font-medium text-muted-foreground"><span title={log.goalName} className="block max-w-56 truncate">{log.goalName}</span></td>
                         <td className="py-3.5 font-medium text-muted-foreground whitespace-nowrap">{log.version}</td>
                         <td className="py-3.5">
@@ -202,7 +214,7 @@ export default function LogsPage() {
                             </span>
                             {log.capturingRadianceCounter >= 1 && (
                               <span className="inline-flex items-center rounded-full bg-accent-secondary/10 border border-accent-secondary/20 px-2 py-0.5 text-[10px] font-bold text-accent-secondary">
-                                CR {log.capturingRadianceCounter} · {getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)} {log.guaranteed ? '· held during guarantee' : 'if you lose the 50/50'}
+                                CR {log.capturingRadianceCounter} · {getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)}
                               </span>
                             )}
                           </div>
@@ -217,7 +229,7 @@ export default function LogsPage() {
                             <button
                             type="button"
                             onClick={() => { setEditingLog(log); setEditError('') }}
-                            aria-label={`Edit entry from ${log.date}`}
+                            aria-label={`Edit entry from ${formatSpanishDate(log.date)}`}
                             className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
                           >
                             <Pencil className="size-4" />
@@ -225,7 +237,7 @@ export default function LogsPage() {
                             <button
                             type="button"
                             onClick={() => removeLog(log.id)}
-                            aria-label={`Delete entry from ${log.date}`}
+                            aria-label={`Delete entry from ${formatSpanishDate(log.date)}`}
                             className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                           >
                             <Trash2 className="size-4" />
@@ -256,7 +268,7 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
   const [standardLastFiveStar, setStandardLastFiveStar] = useState(Boolean(log.guaranteed))
 
   return (
-    <AppDialog ariaLabel={`Edit entry from ${log.date}`} onClose={onClose}>
+    <AppDialog ariaLabel={`Edit entry from ${formatSpanishDate(log.date)}`} onClose={onClose}>
       <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -268,7 +280,7 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
         </div>
         <form onSubmit={onSubmit} className="mt-6 grid gap-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="field"><span>Date</span><input required type="date" name="date" defaultValue={log.date} /></label>
+            <label className="field"><span>Date</span><input required type="text" inputMode="numeric" maxLength={10} pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" placeholder="DD/MM/YYYY" name="date" defaultValue={formatSpanishDate(log.date)} /></label>
             <label className="field"><span>Game version</span><input required name="version" defaultValue={log.version} /></label>
           </div>
           <section className="grid gap-4 border-t border-border pt-4">

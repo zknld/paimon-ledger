@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
+import { usePathname } from 'next/navigation'
 import { fetchJson, invalidatePendingJsonRequests } from '@/lib/client-fetch'
 import { WishAmount } from '@/components/wish-amount'
 import {
@@ -31,10 +32,51 @@ type Log = {
 }
 
 export const SIDEBAR_DATA_CHANGED_EVENT = 'paimons-ledger:sidebar-data-changed'
+const REMOTE_DATA_REFRESH_INTERVAL_MS = 2_000
 
 export function notifySidebarDataChanged() {
-  invalidatePendingJsonRequests(['/api/goals', '/api/logs'])
+  invalidatePendingJsonRequests(['/api/goals', '/api/logs', '/api/profile'])
   window.dispatchEvent(new Event(SIDEBAR_DATA_CHANGED_EVENT))
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+
+  useEffect(() => {
+    if (pathname === '/login') return
+
+    const refreshServerData = () => {
+      if (document.visibilityState === 'visible') notifySidebarDataChanged()
+    }
+    const interval = window.setInterval(refreshServerData, REMOTE_DATA_REFRESH_INTERVAL_MS)
+    window.addEventListener('focus', refreshServerData)
+    document.addEventListener('visibilitychange', refreshServerData)
+
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refreshServerData)
+      document.removeEventListener('visibilitychange', refreshServerData)
+    }
+  }, [pathname])
+
+  if (pathname === '/login') return children
+
+  const activeView: SidebarView = pathname === '/logs'
+    ? 'logs'
+    : pathname === '/goals'
+      ? 'goals'
+      : pathname === '/versions'
+        ? 'versions'
+        : pathname === '/settings'
+          ? 'settings'
+          : 'dashboard'
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
+      <Sidebar activeView={activeView} />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  )
 }
 
 type SidebarProps = {

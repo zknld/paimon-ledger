@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const SESSION_TTL_SECONDS = 60 * 60 * 12
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30
 export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-paimons-ledger-session'
   : 'paimons-ledger-session'

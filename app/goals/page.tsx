@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { Archive, Check, Flag, Pencil, Plus, Star, Trash2, UserRound, X } from 'lucide-react'
-import { notifySidebarDataChanged, Sidebar } from '@/components/sidebar'
+import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
 import { AppDialog } from '@/components/app-dialog'
 import { CharacterConstellationFields } from '@/components/character-constellation-fields'
 import { calculateCharacterWishEstimate } from '@/lib/calculations'
@@ -57,7 +57,13 @@ export default function GoalsPage() {
   }
 
   useEffect(() => {
-    loadGoals().catch((loadError: Error) => setError(loadError.message)).finally(() => setLoading(false))
+    function refreshGoals() {
+      loadGoals().catch((loadError: Error) => setError(loadError.message)).finally(() => setLoading(false))
+    }
+
+    refreshGoals()
+    window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, refreshGoals)
+    return () => window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, refreshGoals)
   }, [])
 
   async function saveGoal(event: FormEvent<HTMLFormElement>) {
@@ -147,7 +153,6 @@ export default function GoalsPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
-        <Sidebar activeView="goals" />
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           <header className="flex flex-wrap items-end justify-between gap-4">
             <div><p className="eyebrow">Savings setup</p><h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">Goal workspace</h1><p className="mt-2 max-w-xl text-sm text-muted-foreground">Choose a goal to review its target, banner state, and tracked characters. Only one goal can be active at a time.</p></div>

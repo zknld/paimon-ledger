@@ -5,7 +5,7 @@ export function fetchJson<T>(url: string, errorMessage = 'Could not load data.')
   if (existingRequest) return existingRequest as Promise<T>
 
   let request: Promise<T>
-  request = fetch(url)
+  request = fetch(url, { cache: 'no-store' })
     .then(async (response) => {
       if (!response.ok) throw new Error(errorMessage)
       return await response.json() as T

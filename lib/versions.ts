@@ -92,10 +92,26 @@ export function getVersionSchedule(date = new Date()) {
   ]
 }
 
+export function formatSpanishDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match || !parseSpanishDate(`${match[3]}/${match[2]}/${match[1]}`)) return value
+  return `${match[3]}/${match[2]}/${match[1]}`
+}
+
+export function parseSpanishDate(value: string) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
+  if (!match) return null
+
+  const [, day, month, year] = match
+  const parsedDate = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
+  if (parsedDate.getUTCFullYear() !== Number(year) || parsedDate.getUTCMonth() !== Number(month) - 1 || parsedDate.getUTCDate() !== Number(day)) return null
+  return `${year}-${month}-${day}`
+}
+
 export const currentVersion = getCurrentVersion() ?? gameVersions[0]
 
 export function formatVersionDate(value: string) {
-  return new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' }).format(new Date(`${value}T12:00:00Z`))
+  return formatSpanishDate(value)
 }
 
 export function getVersionWindow(version: GameVersion) {

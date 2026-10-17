@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { AlertTriangle, Download, ExternalLink, FileJson, LogOut, Save, Trash2, Upload, Sparkles } from 'lucide-react'
-import { notifySidebarDataChanged, Sidebar } from '@/components/sidebar'
+import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
 import { hasPersonalGachaStats, normalizeUserStatsConfig, type UserProfileSettings, type UserStatsConfig } from '@/lib/user-profile'
 import { getCapturingRadianceEstimateLabel } from '@/lib/calculations'
 
@@ -24,6 +24,7 @@ function toNumber(value: string, fallback: number | undefined) {
 
 export default function SettingsPage() {
   const fileInput = useRef<HTMLInputElement>(null)
+  const hasUnsavedProfileChanges = useRef(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -34,11 +35,12 @@ export default function SettingsPage() {
   useEffect(() => {
     let active = true
     async function loadSettings() {
+      if (hasUnsavedProfileChanges.current) return
       try {
-        const response = await fetch('/api/profile')
+        const response = await fetch('/api/profile', { cache: 'no-store' })
         if (!response.ok) return
         const loaded = await response.json() as UserSettings
-        if (!active) return
+        if (!active || hasUnsavedProfileChanges.current) return
         setSettings({
           profileSource: loaded.profileSource ?? 'average',
           characterStats: normalizeUserStatsConfig(loaded.characterStats),
@@ -51,10 +53,15 @@ export default function SettingsPage() {
     }
 
     void loadSettings()
-    return () => { active = false }
+    window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadSettings)
+    return () => {
+      active = false
+      window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadSettings)
+    }
   }, [])
 
   function updateNumericField(group: 'characterStats' | 'weaponStats', field: keyof UserStatsConfig, rawValue: string) {
+    hasUnsavedProfileChanges.current = true
     const fallback = EMPTY_SETTINGS[group][field]
     setSettings((current) => ({
       ...current,
@@ -88,6 +95,8 @@ export default function SettingsPage() {
       const response = await fetch('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(backup) })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(result.error ?? 'Could not save the profile settings.')
+      hasUnsavedProfileChanges.current = false
+      notifySidebarDataChanged()
       setStatus('My data saved successfully.')
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save the profile settings.')
@@ -131,6 +140,7 @@ export default function SettingsPage() {
       const response = await fetch('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: contents })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'Could not import the backup.')
+      hasUnsavedProfileChanges.current = false
       notifySidebarDataChanged()
       setStatus(`Imported ${result.imported} goal${result.imported === 1 ? '' : 's'}.`)
     } catch (importError) {
@@ -147,6 +157,7 @@ export default function SettingsPage() {
     setStatus('')
     const response = await fetch('/api/backup', { method: 'DELETE' })
     if (response.ok) {
+      hasUnsavedProfileChanges.current = false
       notifySidebarDataChanged()
       setStatus('All data has been deleted.')
     }
@@ -170,7 +181,6 @@ export default function SettingsPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
-        <Sidebar activeView="settings" />
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           <header className="flex flex-col gap-4 border-b border-border/70 pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div>

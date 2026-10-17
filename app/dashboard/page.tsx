@@ -14,13 +14,13 @@ import {
   WalletCards,
   Zap,
 } from 'lucide-react'
-import { notifySidebarDataChanged, Sidebar } from '@/components/sidebar'
+import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
 import { AppDialog } from '@/components/app-dialog'
 import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
-import { currentVersion, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, type TargetVersionTiming } from '@/lib/versions'
+import { currentVersion, formatSpanishDate, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, parseSpanishDate, type TargetVersionTiming } from '@/lib/versions'
 import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateGoalProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel } from '@/lib/calculations'
 import { getWin50Percent, hasPersonalGachaStats, type UserProfileSettings } from '@/lib/user-profile'
 
@@ -71,22 +71,34 @@ export default function Page() {
   const [capturingRadianceCounter, setCapturingRadianceCounter] = useState('1')
   const [weaponPity, setWeaponPity] = useState('0')
   const [fatePoints, setFatePoints] = useState('0')
-  const [logDate, setLogDate] = useState(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
+  const [logDate, setLogDate] = useState(formatSpanishDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
 
   useEffect(() => {
-    fetchJson<UserProfileSettings>('/api/profile')
-      .then(setUserProfile)
-      .catch(() => setUserProfile(null))
+    function loadProfile() {
+      fetchJson<UserProfileSettings>('/api/profile')
+        .then(setUserProfile)
+        .catch(() => setUserProfile(null))
+    }
+
+    loadProfile()
+    window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadProfile)
+    return () => window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadProfile)
   }, [])
 
   useEffect(() => {
-    fetchJson<Goal[]>('/api/goals')
-      .then((nextGoals) => {
-        setGoals(nextGoals)
-        setActiveGoal(nextGoals[0] ?? null)
-      })
-      .catch(() => setError('Could not load your goals.'))
-      .finally(() => setIsLoading(false))
+    function loadGoals() {
+      fetchJson<Goal[]>('/api/goals')
+        .then((nextGoals) => {
+          setGoals(nextGoals)
+          setActiveGoal((currentGoal) => nextGoals.find((goal) => goal.id === currentGoal?.id) ?? nextGoals[0] ?? null)
+        })
+        .catch(() => setError('Could not load your goals.'))
+        .finally(() => setIsLoading(false))
+    }
+
+    loadGoals()
+    window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadGoals)
+    return () => window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadGoals)
   }, [])
 
   useEffect(() => {
@@ -94,13 +106,21 @@ export default function Page() {
       setLogs([])
       return
     }
-    fetchJson<Log[]>(`/api/logs?goalId=${activeGoal.id}`)
-      .then((nextLogs) => setLogs(nextLogs))
-      .catch(() => setError('Could not load logs for this goal.'))
+    const goalId = activeGoal.id
+
+    function loadLogs() {
+      fetchJson<Log[]>(`/api/logs?goalId=${goalId}`)
+        .then((nextLogs) => setLogs(nextLogs))
+        .catch(() => setError('Could not load logs for this goal.'))
+    }
+
+    loadLogs()
+    window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
+    return () => window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
   }, [activeGoal])
 
   const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceCounter: 1, weaponPity: 0, fatePoints: 0 }
-  const todayLabel = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(new Date())
+  const todayLabel = formatSpanishDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
   const available = Math.floor(current.primos / 160) + current.wishes
   const usesPersonalCharacterStats = userProfile ? hasPersonalGachaStats(userProfile.characterStats) : false
   const usesPersonalWeaponStats = userProfile ? hasPersonalGachaStats(userProfile.weaponStats) : false
@@ -188,12 +208,17 @@ export default function Page() {
     event.preventDefault()
     if (!activeGoal) return
     setLogFormError('')
+    const storedDate = parseSpanishDate(logDate)
+    if (!storedDate) {
+      setLogFormError('Enter a valid date in DD/MM/YYYY format.')
+      return
+    }
     const response = await fetch('/api/logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         goalId: activeGoal.id,
-        date: logDate,
+        date: storedDate,
         version: getVersionLabel(currentVersion),
         primos: Number(primos),
         wishes: Number(wishes),
@@ -212,7 +237,7 @@ export default function Page() {
     setLogs((currentLogs) => sortLogsNewestFirst([log, ...currentLogs]))
     notifySidebarDataChanged()
     setShowLogForm(false)
-    setLogDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
+    setLogDate(formatSpanishDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
   }
 
   if (isLoading) {
@@ -230,7 +255,6 @@ export default function Page() {
     return (
       <main className="min-h-screen bg-background text-foreground">
         <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
-          <Sidebar activeView="dashboard" />
           <section className="flex min-w-0 flex-1 items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
             <div className="max-w-lg text-center">
               <div className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
@@ -261,8 +285,6 @@ export default function Page() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
-        <Sidebar activeView="dashboard" />
-
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           {/* Main Header */}
           <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -467,7 +489,7 @@ export default function Page() {
                               <CalendarDays className="size-4" />
                             </div>
                             <div>
-                              <p className="text-sm font-semibold">{log.date}</p>
+                              <p className="text-sm font-semibold">{formatSpanishDate(log.date)}</p>
                               <p className="text-xs text-muted-foreground">{log.version}</p>
                             </div>
                           </div>
@@ -866,7 +888,7 @@ function GrowthChart({
           </svg>
 
           {points.map((point, index) => {
-            const tooltip = `${point.date} · ${formatNumber(point.totalWishes)} wishes`
+            const tooltip = `${formatSpanishDate(point.date)} · ${formatNumber(point.totalWishes)} wishes`
             return (
               <button
                 key={index}
@@ -885,7 +907,7 @@ function GrowthChart({
 
         {hoveredPoint && (
           <div role="status" className="pointer-events-none absolute right-3 top-3 z-10 rounded-xl border border-border bg-card/95 px-3.5 py-2 shadow-xl backdrop-blur-md">
-            <p className="text-[10px] font-semibold text-muted-foreground">{hoveredPoint.date}</p>
+            <p className="text-[10px] font-semibold text-muted-foreground">{formatSpanishDate(hoveredPoint.date)}</p>
             <p className="mt-0.5 text-xs font-bold text-foreground">
               {formatNumber(hoveredPoint.primogems)} Primos + {formatNumber(hoveredPoint.directWishes)} Wishes
             </p>
@@ -894,8 +916,8 @@ function GrowthChart({
         )}
       </div>
       <div className="mt-2.5 flex justify-between text-[11px] font-medium text-muted-foreground">
-        <span>{points[0]?.date ?? 'Start'}</span>
-        <span>{points[points.length - 1]?.date ?? 'Latest'}</span>
+          <span>{points[0] ? formatSpanishDate(points[0].date) : 'Start'}</span>
+        <span>{points.length > 0 ? formatSpanishDate(points[points.length - 1].date) : 'Latest'}</span>
       </div>
     </div>
   )
@@ -960,7 +982,7 @@ function LogForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="field">
             <span>Entry date</span>
-            <input required type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+            <input required type="text" inputMode="numeric" maxLength={10} pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" placeholder="DD/MM/YYYY" value={date} onChange={(event) => setDate(event.target.value)} />
           </label>
           <div className="field">
             <span>Game version</span>
