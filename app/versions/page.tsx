@@ -12,7 +12,7 @@ function getStatusLabel(status: ReturnType<typeof getVersionStatus>) {
 export default function VersionsPage() {
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
+      <div className="flex min-h-screen w-full pb-24 lg:pb-0">
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           <header>
             <p className="eyebrow">Release schedule</p>

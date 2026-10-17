@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
-import { Pencil, Search, Trash2, X } from 'lucide-react'
+import { CalendarDays, Pencil, Search, Sword, Target, Trash2, UserRound, X } from 'lucide-react'
 import { AppDialog } from '@/components/app-dialog'
 import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
@@ -112,7 +112,7 @@ export default function LogsPage() {
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
+      <div className="flex min-h-screen w-full pb-24 lg:pb-0">
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           <header>
             <p className="eyebrow">Logbook</p>
@@ -130,17 +130,13 @@ export default function LogsPage() {
             </p>
           )}
 
-          <section className="panel mt-7 p-6 sm:p-7 border-border/80 bg-card/60 backdrop-blur-sm">
-            {/* Header & Controls */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-5">
-              <div>
-                <p className="eyebrow">History</p>
-                <h2 className="mt-1 font-display text-xl font-bold">
-                  {search ? `${filteredLogs.length} of ${logs.length} entries` : `${logs.length} Total Entries`}
-                </h2>
-              </div>
+          <section className="mt-7">
+            <div className="flex flex-col gap-3 border-b border-border/50 pb-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm font-medium text-muted-foreground">
+                {search ? `${filteredLogs.length} of ${logs.length} entries` : `${logs.length} Total Entries`}
+              </p>
 
-              <div className="relative w-full sm:w-auto">
+              <div className="relative w-full sm:w-72">
                 <label className="sr-only" htmlFor="search-logs">
                   Search by date, version, or goal
                 </label>
@@ -151,7 +147,7 @@ export default function LogsPage() {
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search date, goal, version..."
-                  className="h-10 w-full rounded-xl border border-border/80 bg-card pl-10 pr-4 text-sm font-medium outline-none transition-all hover:border-accent/40 focus:ring-2 focus:ring-accent/20 sm:w-72"
+                  className="h-10 w-full rounded-xl border border-border/80 bg-card pl-10 pr-4 text-sm font-medium outline-none transition-all hover:border-accent/40 focus:ring-2 focus:ring-accent/20"
                 />
               </div>
             </div>
@@ -162,92 +158,58 @@ export default function LogsPage() {
                 Loading logbook data...
               </div>
             ) : filteredLogs.length > 0 ? (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[1180px] border-separate border-spacing-0 text-left text-sm [&_td]:px-4 [&_td]:py-5 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:py-4">
-                  <colgroup>
-                    <col className="w-[8.5rem]" />
-                    <col className="w-[15rem]" />
-                    <col className="w-[9rem]" />
-                    <col className="w-[9rem]" />
-                    <col className="w-[6.5rem]" />
-                    <col className="w-[6rem]" />
-                    <col className="w-[12rem]" />
-                    <col className="w-[12rem]" />
-                    <col className="w-[6.5rem]" />
-                  </colgroup>
-                  <thead>
-                    <tr className="border-b border-border/80 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      <th className="py-3 font-semibold">Date</th>
-                      <th className="w-56 py-3 font-semibold">Goal</th>
-                      <th className="py-3 font-semibold">Version</th>
-                      <th className="py-3 font-semibold">Primogems</th>
-                      <th className="py-3 font-semibold">Wishes</th>
-                      <th className="py-3 font-semibold">Char Pity</th>
-                      <th className="py-3 font-semibold">Character Status</th>
-                      <th className="py-3 font-semibold">Weapon Banner</th>
-                      <th className="py-3 text-right font-semibold">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredLogs.map((log) => (
-                      <tr key={log.id} className="transition-colors hover:bg-muted/30 [&:not(:last-child)>td]:border-b [&:not(:last-child)>td]:border-border/60">
-                        <td className="py-3.5 font-semibold text-foreground whitespace-nowrap">{formatSpanishDate(log.date)}</td>
-                        <td className="max-w-56 font-medium text-muted-foreground"><span title={log.goalName} className="block max-w-56 truncate">{log.goalName}</span></td>
-                        <td className="py-3.5 font-medium text-muted-foreground whitespace-nowrap">{log.version}</td>
-                        <td className="py-3.5">
-                          <PrimogemAmount value={log.primos} iconClassName="size-4" className="text-sm font-bold" />
-                        </td>
-                        <td className="py-3.5">
-                          <WishAmount value={log.wishes} iconClassName="size-4" className="text-sm font-bold" />
-                        </td>
-                        <td className="py-3.5 font-bold text-foreground">{log.pity}</td>
-                        <td className="py-3.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide ${
-                                log.guaranteed
-                                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                                  : 'bg-muted text-muted-foreground'
-                              }`}
-                            >
-                              {log.guaranteed ? 'Guaranteed' : 'Not Guaranteed'}
-                            </span>
-                            {log.capturingRadianceCounter >= 1 && (
-                              <span className="inline-flex items-center rounded-full bg-accent-secondary/10 border border-accent-secondary/20 px-2 py-0.5 text-[10px] font-bold text-accent-secondary">
-                                CR {log.capturingRadianceCounter} · {getCapturingRadiancePercentageLabel(log.capturingRadianceCounter)}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3.5 text-xs text-muted-foreground whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 rounded-md bg-muted/50 px-2 py-1 font-mono text-xs">
-                            Pity <strong>{log.weaponPity}</strong> · Fate <strong>{log.fatePoints}</strong>
-                          </span>
-                        </td>
-                        <td className="py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                            type="button"
-                            onClick={() => { setEditingLog(log); setEditError('') }}
-                            aria-label={`Edit entry from ${formatSpanishDate(log.date)}`}
-                            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
-                          >
-                            <Pencil className="size-4" />
-                            </button>
-                            <button
-                            type="button"
-                            onClick={() => removeLog(log.id)}
-                            aria-label={`Delete entry from ${formatSpanishDate(log.date)}`}
-                            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                          >
-                            <Trash2 className="size-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="logbook-rows mt-4" role="list" aria-label="Savings entries">
+                {filteredLogs.map((log) => (
+                  <article key={log.id} className="logbook-row" role="listitem">
+                    <div className="logbook-identity">
+                      <div className="logbook-row-date-version">
+                        <span className="logbook-date"><CalendarDays aria-hidden="true" />{formatSpanishDate(log.date)}</span>
+                        <span className="logbook-version">{log.version}</span>
+                      </div>
+                      <div className="logbook-goal" title={log.goalName}>
+                        <Target aria-hidden="true" />
+                        <span>{log.goalName}</span>
+                      </div>
+                    </div>
+
+                    <div className="logbook-data">
+                      <div className="logbook-savings" aria-label="Savings">
+                        <span className="logbook-metric"><PrimogemAmount value={log.primos} iconClassName="size-4" className="font-bold" gapClassName="gap-1" /></span>
+                        <span className="logbook-metric"><WishAmount value={log.wishes} iconClassName="size-4" className="font-bold" gapClassName="gap-1" /></span>
+                      </div>
+
+                      <div className="logbook-gacha-state">
+                        <span className="logbook-pity"><UserRound aria-hidden="true" />Pity {log.pity}</span>
+                        <span className={`logbook-status ${log.guaranteed ? 'is-guaranteed' : ''}`}>
+                          {log.guaranteed ? 'Guaranteed' : '50/50'}
+                        </span>
+                        {log.capturingRadianceCounter >= 1 && (
+                          <span className="logbook-cr">CR {log.capturingRadianceCounter} · {getCapturingRadiancePercentageLabel(log.capturingRadianceCounter)}</span>
+                        )}
+                        <span className="logbook-weapon"><Sword aria-hidden="true" />Pity {log.weaponPity} · Fate {log.fatePoints}</span>
+                      </div>
+                    </div>
+
+                    <div className="logbook-actions">
+                      <button
+                        type="button"
+                        onClick={() => { setEditingLog(log); setEditError('') }}
+                        aria-label={`Edit entry from ${formatSpanishDate(log.date)}`}
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
+                      >
+                        <Pencil className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeLog(log.id)}
+                        aria-label={`Delete entry from ${formatSpanishDate(log.date)}`}
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  </article>
+                ))}
               </div>
             ) : (
               <div className="mt-6 rounded-xl border border-dashed border-border/80 bg-muted/10 px-5 py-12 text-center text-sm text-muted-foreground">
@@ -270,13 +232,12 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
   return (
     <AppDialog ariaLabel={`Edit entry from ${formatSpanishDate(log.date)}`} onClose={onClose}>
       <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
+        <div>
           <div>
             <p className="eyebrow">Savings log</p>
             <h2 className="mt-2 font-display text-2xl font-semibold">Edit entry</h2>
             <p className="mt-1 text-sm text-muted-foreground">{log.goalName}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="icon-button"><X className="size-4" /></button>
         </div>
         <form onSubmit={onSubmit} className="mt-6 grid gap-5">
           <div className="grid gap-4 sm:grid-cols-2">

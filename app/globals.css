@@ -69,18 +69,545 @@
 
 * {
   @apply border-border outline-ring/50;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
 }
 
 body {
   @apply bg-background text-foreground;
   font-family: var(--font-montserrat), sans-serif;
-  background-image:
-    radial-gradient(circle at 12% 0%, rgba(239, 175, 255, .09), transparent 28rem),
-    radial-gradient(circle at 92% 18%, rgba(175, 240, 255, .065), transparent 24rem);
+  background-image: radial-gradient(circle at 92% 18%, rgba(175, 240, 255, .065), transparent 24rem);
 }
 
 .font-display {
   font-family: var(--font-montserrat), sans-serif;
+}
+
+.sidebar-shell {
+  background-image: radial-gradient(circle at 12% 0%, rgba(239, 175, 255, .09), transparent 28rem);
+  background-attachment: fixed;
+  background-position: 0 0;
+  background-repeat: no-repeat;
+}
+
+.login-transition-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: center center;
+}
+
+.login-transition-snapshot {
+  min-height: 100%;
+}
+
+.login-transition-snapshot * {
+  animation: none !important;
+}
+
+.logbook-rows {
+  display: grid;
+  width: 100%;
+  max-width: 900px;
+  gap: .625rem;
+  margin-inline: auto;
+}
+
+.logbook-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(12rem, .9fr) minmax(0, 1.8fr) auto;
+  align-items: stretch;
+  gap: 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--card) 76%, transparent);
+  padding: 1rem 1.25rem;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+
+.logbook-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
+  background: color-mix(in srgb, var(--accent) 4%, var(--card));
+}
+
+.logbook-identity {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  gap: .625rem;
+}
+
+.logbook-row-date-version,
+.logbook-date,
+.logbook-goal,
+.logbook-savings,
+.logbook-gacha-state,
+.logbook-pity,
+.logbook-weapon,
+.logbook-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.logbook-row-date-version {
+  flex-wrap: wrap;
+  gap: .5rem;
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+}
+
+.logbook-date {
+  gap: .4rem;
+  color: var(--foreground);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.logbook-date svg,
+.logbook-goal svg,
+.logbook-pity svg,
+.logbook-weapon svg {
+  width: .875rem;
+  height: .875rem;
+  flex: none;
+  color: var(--accent);
+}
+
+.logbook-version,
+.logbook-status,
+.logbook-cr {
+  display: inline-flex;
+  min-height: 1.375rem;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 65%, transparent);
+  padding: .125rem .5rem;
+  font-size: .6875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.logbook-goal {
+  gap: .4rem;
+  overflow: hidden;
+  max-width: 20ch;
+  color: var(--muted-foreground);
+  font-size: .8125rem;
+}
+
+.logbook-goal span {
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.logbook-data {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  gap: .625rem;
+}
+
+.logbook-savings {
+  gap: 1.5rem;
+  white-space: nowrap;
+}
+
+.logbook-metric {
+  display: inline-flex;
+  align-items: center;
+  font-size: .875rem;
+}
+
+.logbook-gacha-state {
+  flex-wrap: wrap;
+  min-width: 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  padding-top: .5rem;
+  gap: .375rem .5rem;
+}
+
+.logbook-pity {
+  gap: .3rem;
+  font-size: .8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.logbook-status {
+  background: color-mix(in srgb, var(--muted) 58%, transparent);
+  color: var(--muted-foreground);
+}
+
+.logbook-status.is-guaranteed {
+  border-color: rgba(16, 185, 129, .24);
+  background: rgba(16, 185, 129, .1);
+  color: #6ee7b7;
+}
+
+.logbook-cr {
+  border-color: color-mix(in srgb, var(--accent-secondary) 24%, transparent);
+  background: color-mix(in srgb, var(--accent-secondary) 9%, transparent);
+  color: var(--accent-secondary);
+}
+
+.logbook-weapon {
+  gap: .35rem;
+  color: var(--muted-foreground);
+  font-size: .75rem;
+  white-space: nowrap;
+}
+
+.logbook-weapon svg {
+  color: var(--accent-secondary);
+}
+
+.logbook-actions {
+  align-self: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: .25rem;
+}
+
+.logbook-actions button {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+}
+
+@media (max-width: 900px) {
+  .logbook-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1rem;
+  }
+
+  .logbook-identity {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .logbook-data {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .logbook-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (max-width: 480px) {
+  .logbook-row {
+    gap: .75rem;
+    padding: .75rem;
+  }
+
+  .logbook-row-date-version {
+    gap: .375rem;
+  }
+
+  .logbook-data {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: .5rem;
+  }
+
+  .logbook-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    flex-direction: row;
+    align-self: center;
+  }
+
+  .logbook-savings {
+    gap: 1rem;
+  }
+}
+
+.login-transition-snapshot * {
+  animation: none !important;
+}
+
+.app-dialog::backdrop {
+  background: rgba(14, 12, 20, .68);
+  backdrop-filter: blur(10px) saturate(115%);
+}
+
+.app-dialog {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  width: calc(100vw - 3rem);
+  max-width: none;
+  max-height: calc(100dvh - 3rem);
+  margin: auto;
+  justify-content: center;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 0;
+  padding: 0;
+  color: var(--foreground);
+  background: transparent;
+}
+
+.app-dialog > div {
+  position: relative;
+  display: flex;
+  max-height: calc(100dvh - 3rem);
+  flex-direction: column;
+  overflow: clip;
+  border-radius: 1rem;
+  border-color: color-mix(in srgb, var(--accent) 20%, var(--border));
+  background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 4%, var(--card)), var(--card) 42%);
+  box-shadow: 0 28px 90px rgba(8, 7, 12, .48), 0 0 34px rgba(239, 175, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .055);
+  backdrop-filter: blur(18px);
+}
+
+.app-dialog-exit {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  pointer-events: none;
+  background: rgba(14, 12, 20, .68);
+  backdrop-filter: blur(10px) saturate(115%);
+}
+
+.app-dialog-exit > div {
+  width: 100%;
+  max-width: 42rem;
+  max-height: calc(100dvh - 3rem);
+  overflow: clip;
+  border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 4%, var(--card)), var(--card) 42%);
+  box-shadow: 0 28px 90px rgba(8, 7, 12, .48), 0 0 34px rgba(239, 175, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .055);
+  backdrop-filter: blur(18px);
+}
+
+.app-dialog-exit.is-exiting {
+  animation: dialog-backdrop-out 560ms cubic-bezier(.32, .72, 0, 1) both;
+}
+
+.app-dialog-exit.is-exiting > div {
+  animation: dialog-surface-out 520ms cubic-bezier(.32, .72, 0, 1) both;
+}
+
+.app-dialog > div > div:first-child {
+  flex: none;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.app-dialog .sticky.bottom-0 {
+  display: flex;
+  min-height: 4.25rem;
+  align-items: center;
+  gap: .625rem;
+  padding-top: .625rem;
+  padding-bottom: .625rem;
+  background: var(--card);
+}
+
+.app-dialog .sticky.bottom-0 button {
+  display: inline-flex;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: .625rem;
+  padding: 0 1rem;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 1;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+
+.app-dialog .sticky.bottom-0 button[type='button'] {
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.app-dialog .sticky.bottom-0 button[type='button']:hover {
+  background: color-mix(in srgb, var(--secondary) 78%, var(--accent));
+}
+
+.app-dialog .sticky.bottom-0 button[type='submit'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.app-dialog .sticky.bottom-0 button[type='submit']:hover {
+  background: color-mix(in srgb, var(--primary) 86%, white);
+}
+
+.app-dialog .sticky.bottom-0 button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.app-dialog > div > form,
+.app-dialog > div > div:nth-child(2) {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.app-dialog > div > form {
+  padding-bottom: .25rem;
+}
+
+.app-dialog[open] {
+  animation: dialog-surface-in 360ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.app-dialog[open]::backdrop {
+  animation: dialog-backdrop-in 300ms ease both;
+}
+
+.route-page-enter {
+  animation: route-page-enter 320ms cubic-bezier(.2, .75, .25, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-transition-exit {
+    animation: login-depth-exit 700ms cubic-bezier(.32, .72, 0, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dialog[open],
+  .app-dialog[open]::backdrop {
+    animation: none;
+  }
+
+  .login-transition-exit {
+    animation: none;
+  }
+
+  .route-page-enter {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-dialog {
+    width: calc(100vw - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
+
+  .app-dialog > div {
+    max-height: calc(100dvh - 1.5rem);
+    padding-top: 1.125rem;
+    padding-bottom: 1.125rem;
+  }
+
+  .app-dialog-exit {
+    padding: .75rem;
+  }
+
+  .app-dialog-exit > div {
+    max-height: calc(100dvh - 1.5rem);
+  }
+
+  .app-dialog .sticky.bottom-0 {
+    align-items: stretch;
+  }
+
+  .app-dialog .sticky.bottom-0 button {
+    width: 100%;
+  }
+}
+
+@keyframes login-depth-exit {
+  to {
+    opacity: 0;
+    filter: blur(18px);
+    transform: scale(1.22);
+  }
+}
+
+@keyframes route-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dialog-surface-in {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translateY(14px) scale(.985);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+
+@keyframes dialog-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dialog-backdrop-out {
+  from {
+    opacity: 1;
+    backdrop-filter: blur(10px) saturate(115%);
+  }
+
+  to {
+    opacity: 0;
+    backdrop-filter: blur(0);
+  }
+}
+
+@keyframes dialog-surface-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translateY(14px) scale(.985);
+  }
 }
 
 .panel {
@@ -94,6 +621,11 @@ body {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
+}
+
+.panel h2.dashboard-plan-title {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .panel p.font-medium {
@@ -114,6 +646,7 @@ body {
 
 .nav-item-active {
   @apply bg-card font-semibold text-foreground shadow-sm;
+  box-shadow: 0 0 18px rgba(239, 175, 255, .09), inset 0 1px 0 rgba(239, 175, 255, .12);
 }
 
 .tab-button {
@@ -126,6 +659,10 @@ body {
 
 .icon-button {
   @apply grid size-10 place-items-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-foreground/20 hover:text-foreground;
+}
+
+.icon-button:hover {
+  box-shadow: 0 0 16px rgba(239, 175, 255, .1), 0 2px 8px rgba(12, 10, 18, .16);
 }
 
 .metric-icon {
@@ -186,10 +723,6 @@ body {
   content: '';
   position: absolute;
   inset: -6px;
-}
-
-table td:nth-child(4) {
-  white-space: nowrap;
 }
 
 @media (max-width: 640px) {

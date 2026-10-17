@@ -10,14 +10,34 @@ type AppDialogProps = {
 
 export function AppDialog({ ariaLabel, onClose, children }: AppDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const hasMountedRef = useRef(false)
 
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog || dialog.open) return
 
+    const mountFrame = window.requestAnimationFrame(() => {
+      hasMountedRef.current = true
+    })
     dialog.showModal()
     return () => {
+      window.cancelAnimationFrame(mountFrame)
+      const surface = dialog.firstElementChild?.cloneNode(true)
       if (dialog.open) dialog.close()
+      if (!surface || !hasMountedRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+      const exitLayer = document.createElement('div')
+      exitLayer.className = 'app-dialog-exit is-exiting'
+      exitLayer.setAttribute('aria-hidden', 'true')
+      exitLayer.append(surface)
+      document.body.append(exitLayer)
+
+      const removeExitLayer = () => exitLayer.remove()
+      const fallbackTimeout = window.setTimeout(removeExitLayer, 620)
+      surface.addEventListener('animationend', () => {
+        window.clearTimeout(fallbackTimeout)
+        removeExitLayer()
+      }, { once: true })
     }
   }, [])
 
@@ -29,7 +49,7 @@ export function AppDialog({ ariaLabel, onClose, children }: AppDialogProps) {
         event.preventDefault()
         onClose()
       }}
-      className="fixed inset-0 z-20 m-auto flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none justify-center overflow-y-auto border-0 bg-transparent p-0 text-foreground backdrop:bg-foreground/20 backdrop:backdrop-blur-sm"
+      className="app-dialog"
     >
       {children}
     </dialog>

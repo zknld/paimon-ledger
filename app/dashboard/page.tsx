@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
   CalendarDays,
   ChevronRight,
@@ -14,14 +14,14 @@ import {
   WalletCards,
   Zap,
 } from 'lucide-react'
-import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
+import { DashboardReadyContext, notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
 import { AppDialog } from '@/components/app-dialog'
 import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
 import { currentVersion, formatSpanishDate, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, parseSpanishDate, type TargetVersionTiming } from '@/lib/versions'
-import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateGoalProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel } from '@/lib/calculations'
+import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateGoalProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel } from '@/lib/calculations'
 import { getWin50Percent, hasPersonalGachaStats, type UserProfileSettings } from '@/lib/user-profile'
 
 type Goal = {
@@ -56,11 +56,14 @@ function formatNumber(value: number) {
 }
 
 export default function Page() {
+  const notifyDashboardReady = useContext(DashboardReadyContext)
   const [goals, setGoals] = useState<Goal[]>([])
   const [activeGoal, setActiveGoal] = useState<Goal | null>(null)
   const [logs, setLogs] = useState<Log[]>([])
   const [userProfile, setUserProfile] = useState<UserProfileSettings | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [hasLoadedProfile, setHasLoadedProfile] = useState(false)
+  const [logsLoadedForGoalId, setLogsLoadedForGoalId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [showLogForm, setShowLogForm] = useState(false)
   const [logFormError, setLogFormError] = useState('')
@@ -78,6 +81,7 @@ export default function Page() {
       fetchJson<UserProfileSettings>('/api/profile')
         .then(setUserProfile)
         .catch(() => setUserProfile(null))
+        .finally(() => setHasLoadedProfile(true))
     }
 
     loadProfile()
@@ -110,14 +114,26 @@ export default function Page() {
 
     function loadLogs() {
       fetchJson<Log[]>(`/api/logs?goalId=${goalId}`)
-        .then((nextLogs) => setLogs(nextLogs))
-        .catch(() => setError('Could not load logs for this goal.'))
+        .then((nextLogs) => {
+          setLogs(nextLogs)
+          setLogsLoadedForGoalId(goalId)
+        })
+        .catch(() => {
+          setError('Could not load logs for this goal.')
+          setLogsLoadedForGoalId(goalId)
+        })
     }
 
     loadLogs()
     window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
     return () => window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
   }, [activeGoal])
+
+  const hasLoadedInitialDashboardData = !isLoading && hasLoadedProfile && (!activeGoal || logsLoadedForGoalId === activeGoal.id)
+
+  useEffect(() => {
+    if (hasLoadedInitialDashboardData) notifyDashboardReady()
+  }, [hasLoadedInitialDashboardData, notifyDashboardReady])
 
   const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceCounter: 1, weaponPity: 0, fatePoints: 0 }
   const todayLabel = formatSpanishDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
@@ -254,7 +270,7 @@ export default function Page() {
   if (!activeGoal) {
     return (
       <main className="min-h-screen bg-background text-foreground">
-        <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
+        <div className="flex min-h-screen w-full pb-24 lg:pb-0">
           <section className="flex min-w-0 flex-1 items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
             <div className="max-w-lg text-center">
               <div className="mx-auto grid size-16 place-items-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
@@ -284,7 +300,7 @@ export default function Page() {
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
+      <div className="flex min-h-screen w-full pb-24 lg:pb-0">
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           {/* Main Header */}
           <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -349,6 +365,7 @@ export default function Page() {
             <MetricCard
               label="Available Wishes"
               value={<WishAmount value={available} iconClassName="size-6" />}
+              detail="From primogems + wishes"
               icon={WalletCards}
               accent="orange"
             />
@@ -362,7 +379,7 @@ export default function Page() {
             <MetricCard
               label="Character Pity"
               value={`${current.pity}`}
-              detail={current.guaranteed ? '✨ Guaranteed next 5★' : 'Hard pity at 90'}
+              detail={current.guaranteed ? 'Guaranteed next 5★' : 'Hard pity at 90'}
               icon={Zap}
               accent="purple"
             />
@@ -428,7 +445,6 @@ export default function Page() {
                   projection={projection}
                   characterNames={activeGoal.characters?.map((character) => character.name) ?? []}
                   capturingRadianceCounter={current.capturingRadianceCounter}
-                  characterGuaranteed={current.guaranteed}
                 />
               )}
               {hasWeaponTarget && (
@@ -503,11 +519,11 @@ export default function Page() {
                               <span className={`${hasGains ? 'text-accent mr-1' : deltaPrimogems < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
                                 {hasGains ? 'Gained:' : deltaPrimogems < 0 ? 'Spent' : 'No change'}
                               </span>
+                              {gainedWishes > 0 && <WishAmount value={gainedWishes} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />}
+                              {gainedPrimogems > 0 && gainedWishes > 0 && <span className="mx-1 text-muted-foreground">+</span>}
                               {gainedPrimogems > 0 && (
                                 <PrimogemAmount value={formatNumber(gainedPrimogems)} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />
                               )}
-                              {gainedPrimogems > 0 && gainedWishes > 0 && <span className="text-muted-foreground">+</span>}
-                              {gainedWishes > 0 && <WishAmount value={gainedWishes} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />}
                             </p>
                           </div>
                         </div>
@@ -738,12 +754,10 @@ function GoalProjectionCard({ projection, usesPersonalProfile, capturingRadiance
   )
 }
 
-function CharacterProjectionCard({ projection, characterNames, capturingRadianceCounter, characterGuaranteed }: { projection: ReturnType<typeof calculateGachaProjection>; characterNames: string[]; capturingRadianceCounter: number; characterGuaranteed: boolean }) {
+function CharacterProjectionCard({ projection, characterNames, capturingRadianceCounter }: { projection: ReturnType<typeof calculateGachaProjection>; characterNames: string[]; capturingRadianceCounter: number }) {
   const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(projection.characterTargetProbability)
   const title = characterNames.join(', ') || `${projection.targetCharacterCopies} target ${projection.targetCharacterCopies === 1 ? 'copy' : 'copies'}`
-  const capturingRadianceDetail = characterGuaranteed
-    ? `CR ${capturingRadianceCounter} · ${getCapturingRadianceEstimateLabel(capturingRadianceCounter)} held for a future 50/50`
-    : `CR ${capturingRadianceCounter} · ${getCapturingRadianceEstimateLabel(capturingRadianceCounter)} if you lose the 50/50`
+  const capturingRadianceDetail = `CR ${capturingRadianceCounter} (${getCapturingRadiancePercentageLabel(capturingRadianceCounter)})`
 
   return (
     <section className="panel border-border/80 bg-card/60 p-6 backdrop-blur-sm sm:p-7">
@@ -754,7 +768,7 @@ function CharacterProjectionCard({ projection, characterNames, capturingRadiance
           </span>
           <div className="min-w-0">
             <p className="eyebrow">Character Plan</p>
-            <h2 title={title} className="mt-1 break-words font-display text-xl font-bold">{title}</h2>
+            <h2 title={title} className="dashboard-plan-title mt-1 min-w-0 break-words font-display text-xl font-bold leading-tight">{title}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {projection.targetCharacterCopies} target {projection.targetCharacterCopies === 1 ? 'copy' : 'copies'} · Pity {projection.characterPity} · {projection.characterPromoGuaranteed ? 'Promotional 5★ guaranteed' : 'Not guaranteed'}
             </p>
@@ -810,7 +824,7 @@ function WeaponProjectionCard({
           </span>
           <div className="min-w-0">
             <p className="eyebrow">Weapon Plan</p>
-            <h2 title={weaponName || 'Target Weapon'} className="mt-1 line-clamp-2 break-words font-display text-xl font-bold">{weaponName || 'Target Weapon'}</h2>
+            <h2 title={weaponName || 'Target Weapon'} className="dashboard-plan-title mt-1 min-w-0 break-words font-display text-xl font-bold leading-tight">{weaponName || 'Target Weapon'}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Pity {currentWeaponPity} · {currentFatePoints > 0 ? 'Guaranteed (1 fate point)' : 'No fate points'}
             </p>
@@ -1082,19 +1096,11 @@ function Modal({ eyebrow, title, onClose, children }: { eyebrow: string; title: 
   return (
     <AppDialog ariaLabel={`${eyebrow}: ${title}`} onClose={onClose}>
       <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl backdrop-blur-md">
-        <div className="flex items-start justify-between">
+        <div>
           <div>
             <p className="eyebrow">{eyebrow}</p>
             <h2 className="mt-1 font-display text-2xl font-bold">{title}</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="icon-button"
-          >
-            <span className="text-xl">×</span>
-          </button>
         </div>
         <div className="mt-5">{children}</div>
       </div>

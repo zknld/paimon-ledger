@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
@@ -32,6 +32,8 @@ type Log = {
 }
 
 export const SIDEBAR_DATA_CHANGED_EVENT = 'paimons-ledger:sidebar-data-changed'
+export const DASHBOARD_READY_EVENT = 'paimons-ledger:dashboard-ready'
+export const DashboardReadyContext = createContext<() => void>(() => {})
 const REMOTE_DATA_REFRESH_INTERVAL_MS = 2_000
 
 export function notifySidebarDataChanged() {
@@ -41,6 +43,38 @@ export function notifySidebarDataChanged() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const previousPathname = useRef(pathname)
+  const shouldAnimatePage = previousPathname.current !== pathname && previousPathname.current !== '/login'
+
+  useLayoutEffect(() => {
+    previousPathname.current = pathname
+  }, [pathname])
+
+  useEffect(() => {
+    const handleDashboardReady = () => {
+      const overlay = document.querySelector<HTMLElement>('[data-login-transition-overlay]')
+      if (!overlay) return
+
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        overlay.remove()
+        return
+      }
+
+      const removeOverlay = () => overlay.remove()
+      const fallbackTimeout = window.setTimeout(removeOverlay, 850)
+      overlay.addEventListener('animationend', () => {
+        window.clearTimeout(fallbackTimeout)
+        removeOverlay()
+      }, { once: true })
+      overlay.classList.add('login-transition-exit')
+    }
+    window.addEventListener(DASHBOARD_READY_EVENT, handleDashboardReady)
+    return () => window.removeEventListener(DASHBOARD_READY_EVENT, handleDashboardReady)
+  }, [])
+
+  const notifyDashboardReady = useCallback(() => {
+    window.dispatchEvent(new Event(DASHBOARD_READY_EVENT))
+  }, [])
 
   useEffect(() => {
     if (pathname === '/login') return
@@ -72,9 +106,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           : 'dashboard'
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
+    <div className="flex min-h-screen w-full pb-24 lg:pb-0">
       <Sidebar activeView={activeView} />
-      <div className="min-w-0 flex-1">{children}</div>
+      <div key={pathname} className={`min-w-0 flex-1 ${shouldAnimatePage ? 'route-page-enter' : ''}`}>
+        <DashboardReadyContext.Provider value={notifyDashboardReady}>{children}</DashboardReadyContext.Provider>
+      </div>
     </div>
   )
 }
@@ -128,7 +164,7 @@ export function Sidebar({ activeView }: SidebarProps) {
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-[264px] shrink-0 self-start overflow-y-auto border-r border-border/70 bg-sidebar px-5 py-7 lg:flex lg:flex-col">
+      <aside className="sidebar-shell sticky top-0 hidden h-screen w-[264px] shrink-0 self-start overflow-y-auto border-r border-border/70 bg-sidebar px-5 py-7 lg:flex lg:flex-col">
       <div className="flex items-center gap-2 px-2">
         <Image src="/assets/wish.png" alt="" aria-hidden="true" width={48} height={48} className="size-12 shrink-0 object-contain" />
         <div className="min-w-0">

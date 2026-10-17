@@ -152,7 +152,7 @@ export default function GoalsPage() {
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1480px] pb-24 lg:pb-0">
+      <div className="flex min-h-screen w-full pb-24 lg:pb-0">
         <section className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-12 lg:py-10">
           <header className="flex flex-wrap items-end justify-between gap-4">
             <div><p className="eyebrow">Savings setup</p><h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">Goal workspace</h1><p className="mt-2 max-w-xl text-sm text-muted-foreground">Choose a goal to review its target, banner state, and tracked characters. Only one goal can be active at a time.</p></div>
@@ -231,12 +231,11 @@ function GoalForm({ goal, error, onClose, onSubmit }: { goal: Goal | null; error
   return (
     <AppDialog ariaLabel={goal ? `Edit goal ${goal.name}` : 'New goal'} onClose={onClose}>
       <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
+        <div>
           <div>
             <p className="eyebrow">{goal ? 'Edit goal' : 'New goal'}</p>
             <h2 className="mt-2 font-display text-2xl font-semibold">{goal ? 'Update your goal' : 'Set your goal'}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="icon-button"><X className="size-4" /></button>
         </div>
         <form onSubmit={onSubmit} className="mt-6 grid gap-6">
           <input type="hidden" name="characters" value={JSON.stringify(characters)} />
