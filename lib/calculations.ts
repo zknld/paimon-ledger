@@ -126,11 +126,22 @@ export function getCapturingRadianceProbability(counter: number) {
 
 export function getCapturingRadianceEstimateLabel(counter: number) {
   const normalizedCounter = Math.max(1, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(counter)))
-  const formatPercent = (value: number) => new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 }).format(value)
   if (normalizedCounter === 2) {
-    return `Estimated ${formatPercent(CAPTURING_RADIANCE_LEVEL_TWO_ESTIMATE_MIN)}-${formatPercent(CAPTURING_RADIANCE_LEVEL_TWO_ESTIMATE_MAX)} (unofficial); model uses ${formatPercent(CAPTURING_RADIANCE_LEVEL_TWO_RATE)} by default`
+    return `Estimated ${getCapturingRadiancePercentageLabel(normalizedCounter)} (unofficial); model uses ${formatCapturingRadiancePercent(CAPTURING_RADIANCE_LEVEL_TWO_RATE)} by default`
   }
-  return formatPercent(getCapturingRadianceProbability(normalizedCounter))
+  return getCapturingRadiancePercentageLabel(normalizedCounter)
+}
+
+export function getCapturingRadiancePercentageLabel(counter: number) {
+  const normalizedCounter = Math.max(1, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(counter)))
+  if (normalizedCounter === 2) {
+    return `${formatCapturingRadiancePercent(CAPTURING_RADIANCE_LEVEL_TWO_ESTIMATE_MIN)}-${formatCapturingRadiancePercent(CAPTURING_RADIANCE_LEVEL_TWO_ESTIMATE_MAX)}`
+  }
+  return formatCapturingRadiancePercent(getCapturingRadianceProbability(normalizedCounter))
+}
+
+function formatCapturingRadiancePercent(probability: number) {
+  return new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 }).format(probability)
 }
 
 function getCapturingRadianceRate(counter: number | null) {

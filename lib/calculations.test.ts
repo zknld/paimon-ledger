@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CAPTURING_RADIANCE_LEVEL_TWO_RATE, calculateAverageDailyPrimogemChange, calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateGoalProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadianceProbability, getCharacterFiveStarProbability } from './calculations.ts'
+import { CAPTURING_RADIANCE_LEVEL_TWO_RATE, calculateAverageDailyPrimogemChange, calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateGoalProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel, getCapturingRadianceProbability, getCharacterFiveStarProbability } from './calculations.ts'
 import { getWin50Percent, hasPersonalGachaStats, normalizeUserStatsConfig } from './user-profile.ts'
 
 test('calculates the personal 50:50 rate from wins and attempts', () => {
@@ -127,6 +127,9 @@ test('uses Capturing Radiance only at the confirmed counter threshold', () => {
   assert.equal(getCapturingRadianceProbability(2), 0.1)
   assert.equal(getCapturingRadianceProbability(3), 1)
   assert.equal(getCapturingRadianceProbability(0), 0)
+  assert.equal(getCapturingRadiancePercentageLabel(1), '0%')
+  assert.equal(getCapturingRadiancePercentageLabel(2), '10%-35%')
+  assert.equal(getCapturingRadiancePercentageLabel(3), '100%')
   assert.equal(getCapturingRadianceEstimateLabel(2), 'Estimated 10%-35% (unofficial); model uses 10% by default')
   assert.equal(counterTwo.characterWorstCaseWishes, 180)
   assert.ok(counterTwoAtHardPity.characterTargetProbability > counterOneAtHardPity.characterTargetProbability)

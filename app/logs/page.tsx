@@ -7,7 +7,7 @@ import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
 import { fetchJson } from '@/lib/client-fetch'
-import { getCapturingRadianceEstimateLabel } from '@/lib/calculations'
+import { getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel } from '@/lib/calculations'
 import { formatSpanishDate, parseSpanishDate } from '@/lib/versions'
 
 type Log = {
@@ -214,7 +214,7 @@ export default function LogsPage() {
                             </span>
                             {log.capturingRadianceCounter >= 1 && (
                               <span className="inline-flex items-center rounded-full bg-accent-secondary/10 border border-accent-secondary/20 px-2 py-0.5 text-[10px] font-bold text-accent-secondary">
-                                CR {log.capturingRadianceCounter} · {getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)}
+                                CR {log.capturingRadianceCounter} · {getCapturingRadiancePercentageLabel(log.capturingRadianceCounter)}
                               </span>
                             )}
                           </div>
