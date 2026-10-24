@@ -169,18 +169,12 @@ export default function Page() {
   const progress = activeGoal ? Math.min(100, Math.round((available / activeGoal.targetWishes) * 100)) : 0
   const versionSchedule = getVersionSchedule()
   const chartPoints = useMemo(() => {
-    const values = [...logs].reverse().map((log) => ({
+    return [...logs].reverse().map((log) => ({
+      id: log.id,
       date: log.date,
       primogems: log.primos,
       directWishes: log.wishes,
-      totalWishes: Math.floor(log.primos / 160) + log.wishes,
-    }))
-    const minimum = Math.min(...values.map((point) => point.totalWishes))
-    const maximum = Math.max(...values.map((point) => point.totalWishes))
-    return values.map((point, index) => ({
-      ...point,
-      x: values.length === 1 ? 50 : (index / (values.length - 1)) * 100,
-      y: maximum === minimum ? 50 : 88 - ((point.totalWishes - minimum) / (maximum - minimum)) * 76,
+      totalWishes: log.primos / 160 + log.wishes,
     }))
   }, [logs])
   const averageDailyPrimogemGain = useMemo(() => calculateAverageDailyPrimogemChange(logs.map((log) => ({
@@ -467,7 +461,7 @@ export default function Page() {
               </div>
             </div>
             {logs.length > 1 ? (
-              <GrowthChart points={chartPoints} />
+              <GrowthChart allPoints={chartPoints} />
             ) : (
               <EmptyPanel text="Log at least two entries to unlock your wish growth chart over time." />
             )}
@@ -869,72 +863,198 @@ function WeaponProjectionCard({
 }
 
 function GrowthChart({
-  points,
+  allPoints,
 }: {
-  points: Array<{ x: number; y: number; date: string; primogems: number; directWishes: number; totalWishes: number }>
+  allPoints: Array<{ id: number; date: string; primogems: number; directWishes: number; totalWishes: number }>
 }) {
-  const line = points.map((point) => `${point.x},${point.y}`).join(' ')
-  const area = `0,100 ${line} 100,100`
-  const [hoveredPoint, setHoveredPoint] = useState<(typeof points)[number] | null>(null)
+  const [range, setRange] = useState<GrowthRange>('90d')
+  const [activePointIndex, setActivePointIndex] = useState<number | null>(null)
+  const rangeDays = range === '30d' ? 30 : range === '90d' ? 90 : range === '1y' ? 365 : null
+  const latestTimestamp = allPoints.length > 0 ? Date.parse(`${allPoints[allPoints.length - 1].date}T00:00:00Z`) : 0
+  const points = useMemo(() => rangeDays === null
+    ? allPoints
+    : allPoints.filter((point) => Date.parse(`${point.date}T00:00:00Z`) >= latestTimestamp - (rangeDays - 1) * 86_400_000), [allPoints, latestTimestamp, rangeDays])
+  const minimum = points.length > 0 ? Math.min(...points.map((point) => point.totalWishes)) : 0
+  const maximum = points.length > 0 ? Math.max(...points.map((point) => point.totalWishes)) : 0
+  const step = getNiceChartStep((maximum - minimum || Math.max(Math.abs(maximum) * 0.2, 1)) / 4)
+  const padding = Math.max((maximum - minimum) * 0.08, step / 2)
+  const domainMin = Math.max(0, Math.floor((minimum - padding) / step) * step)
+  const domainMax = Math.max(domainMin + step, Math.ceil((maximum + padding) / step) * step)
+  const ticks = Array.from(
+    { length: Math.max(1, Math.round((domainMax - domainMin) / step) + 1) },
+    (_, index) => domainMin + index * step,
+  )
+  const firstTimestamp = points.length > 0 ? Date.parse(`${points[0].date}T00:00:00Z`) : 0
+  const lastTimestamp = points.length > 0 ? Date.parse(`${points[points.length - 1].date}T00:00:00Z`) : 0
+  const positionedPoints = useMemo(() => points.map((point) => {
+    const timestamp = Date.parse(`${point.date}T00:00:00Z`)
+    return {
+      ...point,
+      x: firstTimestamp === lastTimestamp ? 50 : ((timestamp - firstTimestamp) / (lastTimestamp - firstTimestamp)) * 100,
+      y: 92 - ((point.totalWishes - domainMin) / (domainMax - domainMin)) * 84,
+    }
+  }), [points, firstTimestamp, lastTimestamp, domainMin, domainMax])
+  const line = positionedPoints.map((point) => `${point.x},${point.y}`).join(' ')
+  const area = `0,92 ${line} 100,92`
+  const activePoint = activePointIndex === null ? null : positionedPoints[activePointIndex] ?? null
+  const change = points.length > 1 ? points[points.length - 1].totalWishes - points[0].totalWishes : 0
+
+  function selectNearestPoint(pointerXPercent: number) {
+    let nearestIndex = 0
+    let nearestDistance = Number.POSITIVE_INFINITY
+    positionedPoints.forEach((point, index) => {
+      const distance = Math.abs(point.x - pointerXPercent)
+      if (distance < nearestDistance) {
+        nearestIndex = index
+        nearestDistance = distance
+      }
+    })
+
+    if (activePointIndex !== null && activePointIndex !== nearestIndex && positionedPoints[activePointIndex]) {
+      const activeDistance = Math.abs(positionedPoints[activePointIndex].x - pointerXPercent)
+      if (activeDistance - nearestDistance < 0.8) nearestIndex = activePointIndex
+    }
+
+    setActivePointIndex(nearestIndex)
+  }
+
+  function moveActivePoint(direction: number) {
+    setActivePointIndex((currentIndex) => {
+      const current = currentIndex ?? (direction > 0 ? -1 : positionedPoints.length)
+      return (current + direction + positionedPoints.length) % positionedPoints.length
+    })
+  }
 
   return (
     <div className="mt-6">
-      <div className="chart-surface relative h-52 overflow-hidden rounded-xl border border-border/70 bg-muted/20">
-        <div className="chart-grid absolute inset-0" />
-        <div className="chart-plot absolute inset-0">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" role="img" aria-label="Total wishes over time">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-lg border border-border/70 bg-muted/30 p-1" role="group" aria-label="Chart date range">
+          {growthRanges.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={range === option.value}
+              onClick={() => {
+                setRange(option.value)
+                setActivePointIndex(null)
+              }}
+              className={`h-8 rounded-md px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${range === option.value ? 'bg-accent text-accent-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs font-medium text-muted-foreground" aria-live="polite">
+          {points.length} {points.length === 1 ? 'entry' : 'entries'}
+          {points.length > 1 && <span> · {change > 0 ? '+' : ''}{formatNumber(change)} wishes</span>}
+        </p>
+      </div>
+
+      <div className="chart-surface flex overflow-hidden rounded-xl border border-border/70 bg-muted/20">
+        <div className="relative h-64 w-14 shrink-0" aria-hidden="true">
+          {ticks.map((tick) => {
+            const y = 92 - ((tick - domainMin) / (domainMax - domainMin)) * 84
+            return (
+              <span key={tick} className="absolute right-2 -translate-y-1/2 text-[10px] tabular-nums text-muted-foreground" style={{ top: `${y}%` }}>
+                {formatNumber(tick)}
+              </span>
+            )
+          })}
+        </div>
+        <div
+          className="chart-plot relative h-64 min-w-0 flex-1 cursor-crosshair touch-pan-y focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring"
+          role="group"
+          tabIndex={positionedPoints.length > 0 ? 0 : -1}
+          aria-label="Accumulation trend. Use the left and right arrow keys to inspect entries."
+          onPointerDown={(event) => {
+            if (positionedPoints.length === 0) return
+            const bounds = event.currentTarget.getBoundingClientRect()
+            const pointerX = ((event.clientX - bounds.left) / bounds.width) * 100
+            selectNearestPoint(pointerX)
+          }}
+          onPointerMove={(event) => {
+            if (positionedPoints.length === 0 || event.pointerType === 'touch') return
+            const bounds = event.currentTarget.getBoundingClientRect()
+            const pointerX = ((event.clientX - bounds.left) / bounds.width) * 100
+            selectNearestPoint(pointerX)
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== 'touch') {
+              setActivePointIndex(null)
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+              event.preventDefault()
+              moveActivePoint(event.key === 'ArrowRight' ? 1 : -1)
+            }
+          }}
+          onBlur={() => {
+            setActivePointIndex(null)
+          }}
+        >
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
             <defs>
               <linearGradient id="accumulation-area" x1="0" x2="0" y1="0" y2="1">
                 <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.2" />
                 <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.02" />
               </linearGradient>
             </defs>
-            <polygon points={area} fill="url(#accumulation-area)" />
-            <polyline
-              points={line}
-              fill="none"
-              stroke="var(--accent)"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="2"
-              vectorEffect="non-scaling-stroke"
-            />
+            {ticks.map((tick) => {
+              const y = 92 - ((tick - domainMin) / (domainMax - domainMin)) * 84
+              return <line key={tick} x1="0" x2="100" y1={y} y2={y} stroke="var(--border)" strokeOpacity="0.55" strokeDasharray="1 1" vectorEffect="non-scaling-stroke" />
+            })}
+            {positionedPoints.length > 1 && <polygon points={area} fill="url(#accumulation-area)" />}
+            {positionedPoints.length > 1 && (
+              <polyline points={line} fill="none" stroke="var(--accent)" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+            )}
+            {activePoint && (
+              <line x1={activePoint.x} x2={activePoint.x} y1="8" y2="92" stroke="var(--accent)" strokeOpacity="0.55" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
+            )}
           </svg>
 
-          {points.map((point, index) => {
-            const tooltip = `${formatSpanishDate(point.date)} · ${formatNumber(point.totalWishes)} wishes`
-            return (
-              <button
-                key={index}
-                type="button"
-                className="chart-point"
-                style={{ left: `${point.x}%`, top: `${point.y}%` }}
-                aria-label={tooltip}
-                onMouseEnter={() => setHoveredPoint(point)}
-                onMouseLeave={() => setHoveredPoint(null)}
-                onFocus={() => setHoveredPoint(point)}
-                onBlur={() => setHoveredPoint(null)}
-              />
-            )
-          })}
-        </div>
+          {activePoint && (
+            <span
+              aria-hidden="true"
+              className="chart-point-marker absolute"
+              style={{ left: `${activePoint.x}%`, top: `${activePoint.y}%` }}
+            />
+          )}
 
-        {hoveredPoint && (
-          <div role="status" className="pointer-events-none absolute right-3 top-3 z-10 rounded-xl border border-border bg-card/95 px-3.5 py-2 shadow-xl backdrop-blur-md">
-            <p className="text-[10px] font-semibold text-muted-foreground">{formatSpanishDate(hoveredPoint.date)}</p>
-            <p className="mt-0.5 text-xs font-bold text-foreground">
-              {formatNumber(hoveredPoint.primogems)} Primos + {formatNumber(hoveredPoint.directWishes)} Wishes
-            </p>
-            <p className="mt-0.5 text-xs font-bold text-accent">{formatNumber(hoveredPoint.totalWishes)} Total Wishes</p>
-          </div>
-        )}
+          {activePoint && (
+            <div role="status" className="pointer-events-none absolute right-3 top-3 z-10 rounded-lg border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-md">
+              <p className="text-[10px] font-semibold text-muted-foreground">{formatSpanishDate(activePoint.date)}</p>
+              <p className="mt-0.5 text-xs font-bold text-foreground">
+                {formatNumber(activePoint.primogems)} Primos + {formatNumber(activePoint.directWishes)} Wishes
+              </p>
+              <p className="mt-0.5 text-xs font-bold text-accent">{formatNumber(activePoint.totalWishes)} Wish equivalents</p>
+            </div>
+          )}
+        </div>
       </div>
       <div className="mt-2.5 flex justify-between text-[11px] font-medium text-muted-foreground">
-          <span>{points[0] ? formatSpanishDate(points[0].date) : 'Start'}</span>
-        <span>{points.length > 0 ? formatSpanishDate(points[points.length - 1].date) : 'Latest'}</span>
+        <span>{points[0] ? formatSpanishDate(points[0].date) : 'No entries'}</span>
+        <span>{points.length > 0 ? formatSpanishDate(points[points.length - 1].date) : ''}</span>
       </div>
     </div>
   )
+}
+
+type GrowthRange = '30d' | '90d' | '1y' | 'all'
+
+const growthRanges: Array<{ value: GrowthRange; label: string }> = [
+  { value: '30d', label: '30D' },
+  { value: '90d', label: '90D' },
+  { value: '1y', label: '1Y' },
+  { value: 'all', label: 'All' },
+]
+
+function getNiceChartStep(value: number) {
+  const exponent = Math.floor(Math.log10(value))
+  const magnitude = 10 ** exponent
+  const fraction = value / magnitude
+  const niceFraction = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10
+  return niceFraction * magnitude
 }
 
 function EmptyPanel({ text }: { text: string }) {

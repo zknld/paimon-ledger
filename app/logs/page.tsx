@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useState, type FormEvent } from 'react'
 import { CalendarDays, Pencil, Search, Sword, Target, Trash2, UserRound, X } from 'lucide-react'
 import { AppDialog } from '@/components/app-dialog'
 import { PrimogemAmount } from '@/components/primogem-amount'
@@ -159,57 +159,81 @@ export default function LogsPage() {
               </div>
             ) : filteredLogs.length > 0 ? (
               <div className="logbook-rows mt-4" role="list" aria-label="Savings entries">
-                {filteredLogs.map((log) => (
-                  <article key={log.id} className="logbook-row" role="listitem">
-                    <div className="logbook-identity">
-                      <div className="logbook-row-date-version">
-                        <span className="logbook-date"><CalendarDays aria-hidden="true" />{formatSpanishDate(log.date)}</span>
-                        <span className="logbook-version">{log.version}</span>
-                      </div>
-                      <div className="logbook-goal" title={log.goalName}>
-                        <Target aria-hidden="true" />
-                        <span>{log.goalName}</span>
-                      </div>
-                    </div>
+                {filteredLogs.map((log, index) => {
+                  const previousLog = logs.find((candidate) => candidate.goalId === log.goalId && candidate.date < log.date)
+                  const deltaPrimogems = log.primos - (previousLog?.primos ?? 0)
+                  const deltaWishes = log.wishes - (previousLog?.wishes ?? 0)
+                  const gainedPrimogems = Math.max(0, deltaPrimogems)
+                  const gainedWishes = Math.max(0, deltaWishes)
+                  const hasGains = gainedPrimogems > 0 || gainedWishes > 0
 
-                    <div className="logbook-data">
-                      <div className="logbook-savings" aria-label="Savings">
-                        <span className="logbook-metric"><PrimogemAmount value={log.primos} iconClassName="size-4" className="font-bold" gapClassName="gap-1" /></span>
-                        <span className="logbook-metric"><WishAmount value={log.wishes} iconClassName="size-4" className="font-bold" gapClassName="gap-1" /></span>
-                      </div>
+                  return (
+                    <Fragment key={log.id}>
+                      <article className="logbook-row" role="listitem">
+                        <div className="logbook-identity">
+                          <div className="logbook-row-date-version">
+                            <span className="logbook-date"><CalendarDays aria-hidden="true" />{formatSpanishDate(log.date)}</span>
+                            <span className="logbook-version">{log.version}</span>
+                          </div>
+                          <div className="logbook-goal" title={log.goalName}>
+                            <Target aria-hidden="true" />
+                            <span>{log.goalName}</span>
+                          </div>
+                        </div>
 
-                      <div className="logbook-gacha-state">
-                        <span className="logbook-pity"><UserRound aria-hidden="true" />Pity {log.pity}</span>
-                        <span className={`logbook-status ${log.guaranteed ? 'is-guaranteed' : ''}`}>
-                          {log.guaranteed ? 'Guaranteed' : '50/50'}
-                        </span>
-                        {log.capturingRadianceCounter >= 1 && (
-                          <span className="logbook-cr">CR {log.capturingRadianceCounter} · {getCapturingRadiancePercentageLabel(log.capturingRadianceCounter)}</span>
-                        )}
-                        <span className="logbook-weapon"><Sword aria-hidden="true" />Pity {log.weaponPity} · Fate {log.fatePoints}</span>
-                      </div>
-                    </div>
+                        <div className="logbook-data">
+                          <div className="logbook-savings" aria-label="Savings">
+                            <span className="logbook-metric"><PrimogemAmount value={log.primos} iconClassName="size-4" className="font-bold" gapClassName="gap-1" /></span>
+                            <span className="logbook-metric"><WishAmount value={log.wishes} iconClassName="size-4" className="font-bold" gapClassName="gap-1" /></span>
+                          </div>
 
-                    <div className="logbook-actions">
-                      <button
-                        type="button"
-                        onClick={() => { setEditingLog(log); setEditError('') }}
-                        aria-label={`Edit entry from ${formatSpanishDate(log.date)}`}
-                        className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
-                      >
-                        <Pencil className="size-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeLog(log.id)}
-                        aria-label={`Delete entry from ${formatSpanishDate(log.date)}`}
-                        className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                          <div className="logbook-gacha-state">
+                            <span className="logbook-pity"><UserRound aria-hidden="true" />Pity {log.pity}</span>
+                            <span className={`logbook-status ${log.guaranteed ? 'is-guaranteed' : ''}`}>
+                              {log.guaranteed ? 'Guaranteed' : '50/50'}
+                            </span>
+                            {log.capturingRadianceCounter >= 1 && (
+                              <span className="logbook-cr">CR {log.capturingRadianceCounter} · {getCapturingRadiancePercentageLabel(log.capturingRadianceCounter)}</span>
+                            )}
+                            <span className="logbook-weapon"><Sword aria-hidden="true" />Pity {log.weaponPity} · Fate {log.fatePoints}</span>
+                          </div>
+                        </div>
+
+                        <div className="logbook-actions">
+                          <button
+                            type="button"
+                            onClick={() => { setEditingLog(log); setEditError('') }}
+                            aria-label={`Edit entry from ${formatSpanishDate(log.date)}`}
+                            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
+                          >
+                            <Pencil className="size-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeLog(log.id)}
+                            aria-label={`Delete entry from ${formatSpanishDate(log.date)}`}
+                            className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
+                      </article>
+
+                      {previousLog && index < filteredLogs.length - 1 && (
+                        <div className="flex min-w-0 items-center gap-2 px-4 text-[10px] font-medium" aria-label="Change since previous entry">
+                          <span className="h-px min-w-3 flex-1 bg-border/70" />
+                          <span className={hasGains ? 'text-accent' : deltaPrimogems < 0 ? 'text-destructive' : 'text-muted-foreground'}>
+                            {hasGains ? 'Gained:' : deltaPrimogems < 0 ? 'Spent' : 'No change'}
+                          </span>
+                          {gainedWishes > 0 && <WishAmount value={gainedWishes} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />}
+                          {gainedPrimogems > 0 && gainedWishes > 0 && <span className="text-muted-foreground">+</span>}
+                          {gainedPrimogems > 0 && <PrimogemAmount value={gainedPrimogems} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />}
+                          <span className="h-px min-w-3 flex-1 bg-border/70" />
+                        </div>
+                      )}
+                    </Fragment>
+                  )
+                })}
               </div>
             ) : (
               <div className="mt-6 rounded-xl border border-dashed border-border/80 bg-muted/10 px-5 py-12 text-center text-sm text-muted-foreground">
