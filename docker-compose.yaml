@@ -1,6 +1,6 @@
 services:
   app:
-    image: git.sparklebox.net/sparkle/paimon-ledger:stable
+    image: registry.sparklebox.net/sparkle/paimon-ledger:stable
     container_name: paimons-ledger
     init: true
     restart: unless-stopped

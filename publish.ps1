@@ -1,8 +1,8 @@
 param(
     [string]$EnvFile = "SPARKLE.ENV",
     [string]$PrivateEnvFile = "private\SPARKLE.PRIVATE.ENV",
-    [string]$ForgejoUrl = "https://git.sparklebox.net",
-    [string]$Registry = "git.sparklebox.net",
+    [string]$GitLabUrl = "https://git.sparklebox.net",
+    [string]$Registry = "registry.sparklebox.net",
     [switch]$Force
 )
 
@@ -51,7 +51,7 @@ function Test-RemoteDockerImage {
     return $LASTEXITCODE -eq 0
 }
 
-function Invoke-ForgejoApi {
+function Invoke-GitLabApi {
     param(
         [ValidateSet("Get", "Post", "Put", "Patch", "Delete")]
         [string]$Method,
@@ -120,7 +120,7 @@ function Invoke-ForgejoApi {
 
             $statusText = if ($null -ne $statusCode) { "($statusCode)" } else { "(unknown status)" }
             $apiException = [System.Exception]::new(
-                "Forgejo API request failed $statusText at $Uri`: $details"
+                "GitLab API request failed $statusText at $Uri`: $details"
             )
             if ($null -ne $statusCode) {
                 $apiException.Data["StatusCode"] = [int]$statusCode
@@ -135,7 +135,7 @@ $publicSettings = Read-EnvFile $envPath
 $privateSettings = Read-EnvFile $privateEnvPath
 $version = $publicSettings["VERSION"]
 $repository = $publicSettings["REPO"]
-$forgejoToken = $privateSettings["FORGEJO_TOKEN"]
+$gitlabToken = $privateSettings["GITLAB_TOKEN"]
 
 if ([string]::IsNullOrWhiteSpace($version) -or [string]::IsNullOrWhiteSpace($repository)) {
     throw "VERSION and REPO are required in $EnvFile"
@@ -146,8 +146,8 @@ if ($version -notmatch '^\d+\.\d+\.\d+(?:[AB]|-dev)?$') {
 }
 
 $isDevVersion = $version -match '-dev$'
-if (-not $isDevVersion -and [string]::IsNullOrWhiteSpace($forgejoToken)) {
-    throw "FORGEJO_TOKEN is required in $PrivateEnvFile"
+if (-not $isDevVersion -and [string]::IsNullOrWhiteSpace($gitlabToken)) {
+    throw "GITLAB_TOKEN is required in $PrivateEnvFile"
 }
 
 $baseImage = "$($Registry.TrimEnd('/'))/$repository"
@@ -165,8 +165,10 @@ if (-not $isDevVersion) {
     }
 }
 
-$apiBase = "$($ForgejoUrl.TrimEnd('/'))/api/v1"
-$headers = @{ "Authorization" = "token $forgejoToken" }
+$apiBase = "$($GitLabUrl.TrimEnd('/'))/api/v4"
+$headers = @{ "PRIVATE-TOKEN" = $gitlabToken }
+# Codificar el path del proyecto (ej. grupo/proyecto -> grupo%2Fproyecto)
+$encodedRepository = $repository -replace '/', '%2F'
 
 if (-not $isDevVersion) {
     if (-not $Force) {
@@ -272,33 +274,30 @@ if (Test-Path $releaseNotesPath) {
     Write-Host "No release notes found at $releaseNotesPath; creating release without a description." -ForegroundColor Yellow
 }
 
-$releaseUrl = "$apiBase/repos/$repository/releases"
-$tagReleaseUrl = "$releaseUrl/tags/$version"
+$releaseUrl = "$apiBase/projects/$encodedRepository/releases"
+$tagReleaseUrl = "$releaseUrl/$version"
 $releaseObj = $null
 try {
-    $releaseObj = Invoke-ForgejoApi -Method Get -Uri $tagReleaseUrl -Headers $headers
-    Write-Host "Forgejo release $version already exists. ID: $($releaseObj.id)"
+    $releaseObj = Invoke-GitLabApi -Method Get -Uri $tagReleaseUrl -Headers $headers
+    Write-Host "GitLab release $version already exists. Tag: $($releaseObj.tag_name)"
 }
 catch {
     if ($_.Exception.Data["StatusCode"] -ne 404) {
         throw
     }
 
-    Write-Host "Creating Forgejo release..."
+    Write-Host "Creating GitLab release..."
     $createBody = @{
-        name             = "$repository $version"
-        tag_name         = $version
-        target_commitish = "main"
-        body             = $releaseNotesText
-        draft            = $false
-        prerelease       = $false
+        name        = "$repository $version"
+        tag_name    = "$version"
+        description = $releaseNotesText
     }
 
-    $releaseObj = Invoke-ForgejoApi -Method Post -Uri $releaseUrl -Headers $headers -Body $createBody
+    $releaseObj = Invoke-GitLabApi -Method Post -Uri $releaseUrl -Headers $headers -Body $createBody
 }
 
 Write-Host "Published $version successfully."
-Write-Host "Project: $ForgejoUrl/$repository"
-Write-Host "Release URL: $ForgejoUrl/$repository/releases/tag/$version"
+Write-Host "Project: $GitLabUrl/$repository"
+Write-Host "Release URL: $GitLabUrl/$repository/-/releases/$version"
 Write-Host "Container: ${baseImage}:$version"
 Write-Host "Channel: ${baseImage}:$channelTag"
