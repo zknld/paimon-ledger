@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formatSpanishDate, formatVersionDate, getTargetVersionTiming, parseSpanishDate } from './versions.ts'
+import { formatDayFirstDate, formatVersionDate, getTargetVersionTiming, parseDayFirstDate } from './versions.ts'
 
-test('formats and parses Spanish DD/MM/YYYY dates without changing stored ISO dates', () => {
-  assert.equal(formatSpanishDate('2026-10-17'), '17/10/2026')
+test('formats and parses day-first dates without changing stored ISO dates', () => {
+  assert.equal(formatDayFirstDate('2026-10-17'), '17/10/2026')
   assert.equal(formatVersionDate('2026-10-17'), '17/10/2026')
-  assert.equal(parseSpanishDate('17/10/2026'), '2026-10-17')
-  assert.equal(parseSpanishDate('29/02/2028'), '2028-02-29')
+  assert.equal(parseDayFirstDate('17/10/2026'), '2026-10-17')
+  assert.equal(parseDayFirstDate('29/02/2028'), '2028-02-29')
 })
 
-test('rejects invalid Spanish calendar dates', () => {
-  assert.equal(parseSpanishDate('31/02/2026'), null)
-  assert.equal(parseSpanishDate('2026-10-17'), null)
-  assert.equal(formatSpanishDate('2026-02-31'), '2026-02-31')
+test('rejects invalid day-first calendar dates', () => {
+  assert.equal(parseDayFirstDate('31/02/2026'), null)
+  assert.equal(parseDayFirstDate('2026-10-17'), null)
+  assert.equal(formatDayFirstDate('2026-02-31'), '2026-02-31')
 })
 
 test('counts calendar days until the target version starts', () => {

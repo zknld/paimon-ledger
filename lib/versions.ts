@@ -92,13 +92,13 @@ export function getVersionSchedule(date = new Date()) {
   ]
 }
 
-export function formatSpanishDate(value: string) {
+export function formatDayFirstDate(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!match || !parseSpanishDate(`${match[3]}/${match[2]}/${match[1]}`)) return value
+  if (!match || !parseDayFirstDate(`${match[3]}/${match[2]}/${match[1]}`)) return value
   return `${match[3]}/${match[2]}/${match[1]}`
 }
 
-export function parseSpanishDate(value: string) {
+export function parseDayFirstDate(value: string) {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
   if (!match) return null
 
@@ -111,7 +111,7 @@ export function parseSpanishDate(value: string) {
 export const currentVersion = getCurrentVersion() ?? gameVersions[0]
 
 export function formatVersionDate(value: string) {
-  return formatSpanishDate(value)
+  return formatDayFirstDate(value)
 }
 
 export function getVersionWindow(version: GameVersion) {

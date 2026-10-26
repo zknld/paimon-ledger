@@ -20,7 +20,7 @@ import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
-import { currentVersion, formatSpanishDate, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, parseSpanishDate, type TargetVersionTiming } from '@/lib/versions'
+import { currentVersion, formatDayFirstDate, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, parseDayFirstDate, type TargetVersionTiming } from '@/lib/versions'
 import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateGoalProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel } from '@/lib/calculations'
 import { getWin50Percent, hasPersonalGachaStats, type UserProfileSettings } from '@/lib/user-profile'
 
@@ -74,7 +74,7 @@ export default function Page() {
   const [capturingRadianceCounter, setCapturingRadianceCounter] = useState('1')
   const [weaponPity, setWeaponPity] = useState('0')
   const [fatePoints, setFatePoints] = useState('0')
-  const [logDate, setLogDate] = useState(formatSpanishDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
+  const [logDate, setLogDate] = useState(formatDayFirstDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
 
   useEffect(() => {
     function loadProfile() {
@@ -136,7 +136,7 @@ export default function Page() {
   }, [hasLoadedInitialDashboardData, notifyDashboardReady])
 
   const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceCounter: 1, weaponPity: 0, fatePoints: 0 }
-  const todayLabel = formatSpanishDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
+  const todayLabel = formatDayFirstDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
   const available = Math.floor(current.primos / 160) + current.wishes
   const usesPersonalCharacterStats = userProfile ? hasPersonalGachaStats(userProfile.characterStats) : false
   const usesPersonalWeaponStats = userProfile ? hasPersonalGachaStats(userProfile.weaponStats) : false
@@ -218,7 +218,7 @@ export default function Page() {
     event.preventDefault()
     if (!activeGoal) return
     setLogFormError('')
-    const storedDate = parseSpanishDate(logDate)
+    const storedDate = parseDayFirstDate(logDate)
     if (!storedDate) {
       setLogFormError('Enter a valid date in DD/MM/YYYY format.')
       return
@@ -247,7 +247,7 @@ export default function Page() {
     setLogs((currentLogs) => sortLogsNewestFirst([log, ...currentLogs]))
     notifySidebarDataChanged()
     setShowLogForm(false)
-    setLogDate(formatSpanishDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
+    setLogDate(formatDayFirstDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
   }
 
   if (isLoading) {
@@ -499,7 +499,7 @@ export default function Page() {
                               <CalendarDays className="size-4" />
                             </div>
                             <div>
-                              <p className="text-sm font-semibold">{formatSpanishDate(log.date)}</p>
+                              <p className="text-sm font-semibold">{formatDayFirstDate(log.date)}</p>
                               <p className="text-xs text-muted-foreground">{log.version}</p>
                             </div>
                           </div>
@@ -1023,7 +1023,7 @@ function GrowthChart({
 
           {activePoint && (
             <div role="status" className="pointer-events-none absolute right-3 top-3 z-10 rounded-lg border border-border bg-card/95 px-3 py-2 shadow-lg backdrop-blur-md">
-              <p className="text-[10px] font-semibold text-muted-foreground">{formatSpanishDate(activePoint.date)}</p>
+              <p className="text-[10px] font-semibold text-muted-foreground">{formatDayFirstDate(activePoint.date)}</p>
               <p className="mt-0.5 text-xs font-bold text-foreground">
                 {formatNumber(activePoint.primogems)} Primos + {formatNumber(activePoint.directWishes)} Wishes
               </p>
@@ -1033,8 +1033,8 @@ function GrowthChart({
         </div>
       </div>
       <div className="mt-2.5 flex justify-between text-[11px] font-medium text-muted-foreground">
-        <span>{points[0] ? formatSpanishDate(points[0].date) : 'No entries'}</span>
-        <span>{points.length > 0 ? formatSpanishDate(points[points.length - 1].date) : ''}</span>
+        <span>{points[0] ? formatDayFirstDate(points[0].date) : 'No entries'}</span>
+        <span>{points.length > 0 ? formatDayFirstDate(points[points.length - 1].date) : ''}</span>
       </div>
     </div>
   )

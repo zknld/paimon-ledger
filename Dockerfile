@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/app/.next/cache pnpm exec tsc --noEmit
 RUN --mount=type=cache,target=/app/.next/cache pnpm build
 
 FROM base AS runner
-ARG APP_VERSION=1.4.0
+ARG APP_VERSION=1.8.0
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000

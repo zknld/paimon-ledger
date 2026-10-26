@@ -1,7 +1,7 @@
 'use client'
 
 import { CalendarDays } from 'lucide-react'
-import { formatSpanishDate, gameVersions, getVersionStatus } from '@/lib/versions'
+import { formatDayFirstDate, gameVersions, getVersionStatus } from '@/lib/versions'
 
 function getStatusLabel(status: ReturnType<typeof getVersionStatus>) {
   if (status === 'upcoming') return 'Estimated date'
@@ -43,7 +43,7 @@ export default function VersionsPage() {
                       <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">Phase {version.phase}</span>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {formatSpanishDate(version.startsOn)} – {formatSpanishDate(version.endsOn)}
+                      {formatDayFirstDate(version.startsOn)} – {formatDayFirstDate(version.endsOn)}
                     </p>
                     <span
                       className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold sm:justify-self-end ${

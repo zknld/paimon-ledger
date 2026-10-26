@@ -8,7 +8,7 @@ import { WishAmount } from '@/components/wish-amount'
 import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
 import { fetchJson } from '@/lib/client-fetch'
 import { getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel } from '@/lib/calculations'
-import { formatSpanishDate, parseSpanishDate } from '@/lib/versions'
+import { formatDayFirstDate, parseDayFirstDate } from '@/lib/versions'
 
 type Log = {
   id: number
@@ -64,7 +64,7 @@ export default function LogsPage() {
     if (!editingLog) return
 
     const form = new FormData(event.currentTarget)
-    const date = parseSpanishDate(String(form.get('date') ?? ''))
+    const date = parseDayFirstDate(String(form.get('date') ?? ''))
     if (!date) {
       setEditError('Enter a valid date in DD/MM/YYYY format.')
       return
@@ -104,7 +104,7 @@ export default function LogsPage() {
     const query = search.toLowerCase()
     return (
       log.date.includes(query) ||
-      formatSpanishDate(log.date).includes(query) ||
+      formatDayFirstDate(log.date).includes(query) ||
       log.version.toLowerCase().includes(query) ||
       log.goalName.toLowerCase().includes(query)
     )
@@ -172,7 +172,7 @@ export default function LogsPage() {
                       <article className="logbook-row" role="listitem">
                         <div className="logbook-identity">
                           <div className="logbook-row-date-version">
-                            <span className="logbook-date"><CalendarDays aria-hidden="true" />{formatSpanishDate(log.date)}</span>
+                            <span className="logbook-date"><CalendarDays aria-hidden="true" />{formatDayFirstDate(log.date)}</span>
                             <span className="logbook-version">{log.version}</span>
                           </div>
                           <div className="logbook-goal" title={log.goalName}>
@@ -203,7 +203,7 @@ export default function LogsPage() {
                           <button
                             type="button"
                             onClick={() => { setEditingLog(log); setEditError('') }}
-                            aria-label={`Edit entry from ${formatSpanishDate(log.date)}`}
+                            aria-label={`Edit entry from ${formatDayFirstDate(log.date)}`}
                             className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
                           >
                             <Pencil className="size-4" />
@@ -211,7 +211,7 @@ export default function LogsPage() {
                           <button
                             type="button"
                             onClick={() => removeLog(log.id)}
-                            aria-label={`Delete entry from ${formatSpanishDate(log.date)}`}
+                            aria-label={`Delete entry from ${formatDayFirstDate(log.date)}`}
                             className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                           >
                             <Trash2 className="size-4" />
@@ -254,7 +254,7 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
   const [standardLastFiveStar, setStandardLastFiveStar] = useState(Boolean(log.guaranteed))
 
   return (
-    <AppDialog ariaLabel={`Edit entry from ${formatSpanishDate(log.date)}`} onClose={onClose}>
+    <AppDialog ariaLabel={`Edit entry from ${formatDayFirstDate(log.date)}`} onClose={onClose}>
       <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <div>
           <div>
@@ -265,7 +265,7 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
         </div>
         <form onSubmit={onSubmit} className="mt-6 grid gap-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="field"><span>Date</span><input required type="text" inputMode="numeric" maxLength={10} pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" placeholder="DD/MM/YYYY" name="date" defaultValue={formatSpanishDate(log.date)} /></label>
+            <label className="field"><span>Date</span><input required type="text" inputMode="numeric" maxLength={10} pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" placeholder="DD/MM/YYYY" name="date" defaultValue={formatDayFirstDate(log.date)} /></label>
             <label className="field"><span>Game version</span><input required name="version" defaultValue={log.version} /></label>
           </div>
           <section className="grid gap-4 border-t border-border pt-4">
