@@ -43,7 +43,7 @@ RUN rm -rf /app/data && install -d -o nextjs -g nodejs /app/data
 VOLUME ["/app/data"]
 
 USER root
-ENTRYPOINT ["docker-entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 
 EXPOSE 3000
 
