@@ -2,7 +2,7 @@
 set -eu
 
 log() {
-	printf '[Paimon Ledger] %s\n' "$1"
+    printf '[Paimon Ledger] %s\n' "$1"
 }
 
 log 'Initializing production container.'
