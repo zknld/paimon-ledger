@@ -867,9 +867,9 @@ function GrowthChart({
 }: {
   allPoints: Array<{ id: number; date: string; primogems: number; directWishes: number; totalWishes: number }>
 }) {
-  const [range, setRange] = useState<GrowthRange>('90d')
+  const [range, setRange] = useState<GrowthRange>('30d')
   const [activePointIndex, setActivePointIndex] = useState<number | null>(null)
-  const rangeDays = range === '30d' ? 30 : range === '90d' ? 90 : range === '1y' ? 365 : null
+  const rangeDays = range === '7d' ? 7 : range === '14d' ? 14 : range === '30d' ? 30 : range === '90d' ? 90 : range === '1y' ? 365 : null
   const latestTimestamp = allPoints.length > 0 ? Date.parse(`${allPoints[allPoints.length - 1].date}T00:00:00Z`) : 0
   const points = useMemo(() => rangeDays === null
     ? allPoints
@@ -1040,9 +1040,11 @@ function GrowthChart({
   )
 }
 
-type GrowthRange = '30d' | '90d' | '1y' | 'all'
+type GrowthRange = '7d' | '14d' | '30d' | '90d' | '1y' | 'all'
 
 const growthRanges: Array<{ value: GrowthRange; label: string }> = [
+  { value: '7d', label: '7D' },
+  { value: '14d', label: '14D' },
   { value: '30d', label: '30D' },
   { value: '90d', label: '90D' },
   { value: '1y', label: '1Y' },

@@ -8,6 +8,7 @@ Release notes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); v
 
 | Version | Release notes |
 |:--|:--|
+| [1.8.2](.changelog/1.8.2.md) | Dashboard accumulation chart range options |
 | [1.8.1](.changelog/1.8.1.md) | Documentation, release index, and metadata refinements |
 | [1.8.0](.changelog/1.8.0.md) | Interactive savings chart and logbook change summaries |
 | [1.7.0](.changelog/1.7.0.md) | Login, navigation, and dialog transitions |
