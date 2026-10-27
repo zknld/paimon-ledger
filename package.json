@@ -1,6 +1,6 @@
 {
   "name": "paimons-ledger",
-  "version": "1.8.0",
+  "version": "1.8.3",
   "private": true,
   "packageManager": "pnpm@12.3.4",
   "scripts": {

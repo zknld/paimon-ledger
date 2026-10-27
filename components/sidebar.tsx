@@ -164,8 +164,8 @@ export function Sidebar({ activeView }: SidebarProps) {
 
   return (
     <>
-      <aside className="sidebar-shell sticky top-0 hidden h-screen w-[264px] shrink-0 self-start overflow-y-auto border-r border-border/70 bg-sidebar px-5 py-7 lg:flex lg:flex-col">
-      <div className="flex items-center gap-2 px-2">
+      <aside className="sidebar-shell sticky top-0 hidden h-screen w-[297px] shrink-0 self-start overflow-y-auto border-r border-border/70 bg-sidebar px-5 pt-12 pb-7 lg:flex lg:flex-col">
+      <div className="flex items-center gap-3 px-2">
         <Image src="/assets/wish.png" alt="" aria-hidden="true" width={48} height={48} className="size-12 shrink-0 object-contain" />
         <div className="min-w-0">
           <p className="whitespace-nowrap font-display text-lg font-semibold leading-none tracking-tight">
