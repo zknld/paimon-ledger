@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation'
 import { fetchJson, invalidatePendingJsonRequests } from '@/lib/client-fetch'
 import { WishAmount } from '@/components/wish-amount'
 import {
+  ArrowUpCircle,
   CalendarDays,
   ExternalLink,
   Flag,
@@ -122,6 +123,7 @@ type SidebarProps = {
 export function Sidebar({ activeView }: SidebarProps) {
   const [sidebarData, setSidebarData] = useState<{ goals: Goal[]; logs: Log[]; loaded: boolean }>({ goals: [], logs: [], loaded: false })
   const [appVersion, setAppVersion] = useState('dev')
+  const [availableUpdate, setAvailableUpdate] = useState<{ version: string; url: string } | null>(null)
 
   useEffect(() => {
     let isMounted = true
@@ -142,7 +144,15 @@ export function Sidebar({ activeView }: SidebarProps) {
         const response = await fetch('/api/app-version')
         if (!response.ok) return
         const { version } = await response.json() as { version: string }
-        if (isMounted && version) setAppVersion(version)
+        if (!isMounted || !version) return
+
+        setAppVersion(version)
+        const updateResponse = await fetch(`/api/update-check?current=${encodeURIComponent(version)}`)
+        if (!updateResponse.ok) return
+        const update = await updateResponse.json() as { updateAvailable: boolean; version?: string; url?: string }
+        if (isMounted && update.updateAvailable && update.version && update.url) {
+          setAvailableUpdate({ version: update.version, url: update.url })
+        }
       } catch {
         // Keep the local development fallback when version metadata is unavailable.
       }
@@ -200,13 +210,17 @@ export function Sidebar({ activeView }: SidebarProps) {
 
       <div className="mt-6 border-t border-border/70 px-4 pt-4 text-xs text-muted-foreground">
         <div className="flex h-8 items-center justify-between">
-          <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noreferrer" className="flex h-full min-w-0 flex-1 items-center transition-colors hover:text-foreground">
+          <a href={`https://git.sparklebox.net/sparkle/paimon-ledger/-/releases/${encodeURIComponent(appVersion)}`} target="_blank" rel="noreferrer" className="flex h-full min-w-0 flex-1 items-center transition-colors hover:text-foreground">
             Version {appVersion}
           </a>
           <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noreferrer" aria-label="Open repository" title="Open repository" className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
             <ExternalLink className="size-3.5" />
           </a>
         </div>
+        {availableUpdate && <a href={availableUpdate.url} target="_blank" rel="noreferrer" aria-label={`Update available: ${availableUpdate.version}`} className="mt-1.5 flex h-8 items-center gap-2 font-medium text-accent transition-colors hover:text-foreground">
+          <ArrowUpCircle className="size-3.5 shrink-0" />
+          <span>Update available · {availableUpdate.version}</span>
+        </a>}
         <div className="mt-1.5 flex h-8 items-center justify-between">
           <p>By <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noreferrer" className="transition-colors hover:text-foreground">sparkle</a></p>
           <Link href="/settings" aria-label="Settings" title="Settings" aria-current={activeView === 'settings' ? 'page' : undefined} className={`grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground ${activeView === 'settings' ? 'bg-card text-foreground' : ''}`}>

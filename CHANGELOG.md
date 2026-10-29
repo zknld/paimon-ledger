@@ -8,6 +8,7 @@ Release notes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); v
 
 | Version | Release notes |
 |:--|:--|
+| [1.8.5](.changelog/1.8.5.md) | Automatic notifications for newer app releases |
 | [1.8.4](.changelog/1.8.4.md) | Dependency security updates and analytics removal |
 | [1.8.3](.changelog/1.8.3.md) | Sidebar layout and logo refinements |
 | [1.8.2](.changelog/1.8.2.md) | Dashboard accumulation chart range options |
