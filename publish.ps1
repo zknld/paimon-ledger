@@ -231,8 +231,6 @@ if (-not $isDevVersion) {
 }
 $buildArgs += @(
     "--push",
-    "--cache-from", "type=registry,ref=${baseImage}:buildcache",
-    "--cache-to", "type=registry,ref=${baseImage}:buildcache,mode=max",
     $projectRoot
 )
 
