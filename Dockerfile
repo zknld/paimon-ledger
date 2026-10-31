@@ -36,6 +36,7 @@ RUN groupadd --system --gid 1001 nodejs \
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/docker-version-check.cjs ./docker-version-check.cjs
 COPY --chown=nextjs:nodejs SPARKLE.ENV ./SPARKLE.ENV
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/
 
