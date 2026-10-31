@@ -1,6 +1,7 @@
 .git
 .gitignore
 .next
+*.tsbuildinfo
 node_modules
 **/node_modules
 out
@@ -16,6 +17,5 @@ data
 private
 .env
 .env.*
-!.env.example
 *.ENV
 !SPARKLE.ENV

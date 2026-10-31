@@ -3,11 +3,14 @@
 .env.*
 !.env.example
 .env*.local
+*.ENV
+!SPARKLE.ENV
 private/
 
 # Common ignores
 node_modules
 .next/
+*.tsbuildinfo
 .DS_Store
 data/
 coverage/
