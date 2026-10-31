@@ -4,7 +4,7 @@ import Database from 'better-sqlite3'
 import { migrateLedgerSchema } from '@/lib/db-migrations'
 
 const dataDirectory = path.join(process.cwd(), 'data')
-const databasePath = path.join(dataDirectory, 'primogem-log.sqlite')
+const databasePath = path.join(dataDirectory, 'data.sqlite')
 
 fs.mkdirSync(dataDirectory, { recursive: true })
 

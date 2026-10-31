@@ -26,11 +26,23 @@ function resolveApplicationVersion({ env = process.env, envFile = '/app/SPARKLE.
   return env.APP_VERSION || 'dev'
 }
 
-async function checkAndRecordVersion({ version, databasePath, backupDirectory, log = console.log }) {
+async function checkAndRecordVersion({
+  version,
+  databasePath,
+  backupDirectory,
+  legacyDatabasePath = path.join(path.dirname(databasePath), 'primogem-log.sqlite'),
+  log = console.log,
+}) {
   if (!version || !version.trim()) throw new Error('The application version is empty.')
 
   const databaseExisted = fs.existsSync(databasePath)
-  const database = new Database(databasePath)
+  const legacyDatabaseExisted = fs.existsSync(legacyDatabasePath)
+  if (databaseExisted && legacyDatabaseExisted) {
+    throw new Error(`Both ${path.basename(databasePath)} and ${path.basename(legacyDatabasePath)} exist; refusing to choose a database automatically.`)
+  }
+
+  const migratingLegacyDatabase = legacyDatabaseExisted
+  let database = new Database(migratingLegacyDatabase ? legacyDatabasePath : databasePath)
 
   try {
     const metadataTableExists = database.prepare(`
@@ -40,11 +52,15 @@ async function checkAndRecordVersion({ version, databasePath, backupDirectory, l
       ? database.prepare('SELECT value FROM app_metadata WHERE key = ?').get('application_version')
       : undefined
     const previousVersion = previousRecord?.value
-    const needsBackup = previousVersion ? previousVersion !== version : databaseExisted
+    const versionChanged = Boolean(previousVersion && previousVersion !== version)
+    const needsBackup = migratingLegacyDatabase || (previousVersion ? versionChanged : databaseExisted)
     let backupPath
 
-    if (previousVersion && previousVersion !== version) {
+    if (versionChanged) {
       log(`New version detected: ${previousVersion} -> ${version}. Creating a backup before startup.`)
+    }
+    if (migratingLegacyDatabase) {
+      log(`Legacy database filename detected: ${path.basename(legacyDatabasePath)}. Creating a backup before migration.`)
     } else if (!previousVersion && databaseExisted) {
       log(`No previous application version recorded. Creating a safety backup before recording ${version}.`)
     }
@@ -56,10 +72,20 @@ async function checkAndRecordVersion({ version, databasePath, backupDirectory, l
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
       backupPath = path.join(
         backupDirectory,
-        `primogem-log-${safePreviousVersion}-to-${safeCurrentVersion}-${timestamp}-${process.pid}.sqlite`,
+        `data-${migratingLegacyDatabase ? 'legacy-migration-' : ''}${safePreviousVersion}-to-${safeCurrentVersion}-${timestamp}-${process.pid}.sqlite`,
       )
       await database.backup(backupPath)
       log(`Database backup created: ${backupPath}`)
+    }
+
+    if (migratingLegacyDatabase) {
+      const checkpoint = database.pragma('wal_checkpoint(TRUNCATE)')[0]
+      if (checkpoint?.busy) throw new Error('The legacy database could not be checkpointed before migration.')
+      database.close()
+      database = undefined
+      fs.renameSync(legacyDatabasePath, databasePath)
+      database = new Database(databasePath)
+      log(`Database filename migrated: ${path.basename(legacyDatabasePath)} -> ${path.basename(databasePath)}.`)
     }
 
     database.transaction(() => {
@@ -75,15 +101,27 @@ async function checkAndRecordVersion({ version, databasePath, backupDirectory, l
         VALUES ('application_version', ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
       `).run(version)
+      database.prepare(`
+        INSERT INTO app_metadata (key, value)
+        VALUES ('database_filename', ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+      `).run(path.basename(databasePath))
+      if (migratingLegacyDatabase) {
+        database.prepare(`
+          INSERT INTO app_metadata (key, value)
+          VALUES ('database_filename_migrated_from', ?)
+          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+        `).run(path.basename(legacyDatabasePath))
+      }
     })()
 
     if (!previousVersion) log(`Recorded initial application version: ${version}.`)
     else if (previousVersion === version) log(`Application version ${version} is unchanged.`)
     else log(`Recorded application version: ${version}.`)
 
-    return { previousVersion, version, backupPath }
+    return { previousVersion, version, backupPath, migratedFrom: migratingLegacyDatabase ? legacyDatabasePath : undefined }
   } finally {
-    database.close()
+    database?.close()
   }
 }
 
@@ -91,7 +129,8 @@ async function main() {
   const version = resolveApplicationVersion()
   await checkAndRecordVersion({
     version,
-    databasePath: '/app/data/primogem-log.sqlite',
+    databasePath: '/app/data/data.sqlite',
+    legacyDatabasePath: '/app/data/primogem-log.sqlite',
     backupDirectory: '/backup',
     log: (message) => console.log(`[Paimon Ledger] ${message}`),
   })
