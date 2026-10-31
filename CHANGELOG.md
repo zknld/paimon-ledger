@@ -8,6 +8,7 @@ Release notes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); v
 
 | Version | Release notes |
 |:--|:--|
+| [1.8.9](.changelog/1.8.9.md) | Remove vulnerable development tooling dependencies |
 | [1.8.8](.changelog/1.8.8.md) | Fix container startup when loading SQLite |
 | [1.8.7](.changelog/1.8.7.md) | Database filename migration to `data.sqlite` |
 | [1.8.6](.changelog/1.8.6.md) | Version-aware database backups before startup |
