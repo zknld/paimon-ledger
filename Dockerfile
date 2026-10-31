@@ -36,6 +36,10 @@ RUN groupadd --system --gid 1001 nodejs \
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+RUN sqlite_package="$(find /app/node_modules/.pnpm -mindepth 1 -maxdepth 1 -type d -name 'better-sqlite3@*' -print -quit)" \
+  && test -n "$sqlite_package" \
+  && ln -s "$sqlite_package/node_modules/better-sqlite3" /app/node_modules/better-sqlite3 \
+  && node -e "require('better-sqlite3')"
 COPY --from=builder --chown=nextjs:nodejs /app/docker-version-check.cjs ./docker-version-check.cjs
 COPY --chown=nextjs:nodejs SPARKLE.ENV ./SPARKLE.ENV
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/
