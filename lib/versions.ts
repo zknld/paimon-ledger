@@ -19,7 +19,7 @@ export const gameVersions: GameVersion[] = [
   { id: '7.0-1', version: '7.0', phase: 1, startsOn: '2026-08-12', endsOn: '2026-09-02' },
   { id: '7.0-2', version: '7.0', phase: 2, startsOn: '2026-09-02', endsOn: '2026-09-23' },
   { id: '7.1-1', version: '7.1', phase: 1, startsOn: '2026-09-23', endsOn: '2026-10-14' },
-  { id: '7.1-2', version: '7.1', phase: 2, startsOn: '2026-10-14', endsOn: '2026-11-04' },
+  { id: '7.1-2', version: '7.1', phase: 2, startsOn: '2026-10-14', endsOn: '2026-11-03' },
   { id: '7.2-1', version: '7.2', phase: 1, startsOn: '2026-11-04', endsOn: '2026-11-25' },
   { id: '7.2-2', version: '7.2', phase: 2, startsOn: '2026-11-25', endsOn: '2026-12-16' },
   { id: '7.3-1', version: '7.3', phase: 1, startsOn: '2026-12-16', endsOn: '2027-01-06' },
