@@ -92,10 +92,21 @@ export function getVersionSchedule(date = new Date()) {
   ]
 }
 
-export function formatDayFirstDate(value: string) {
+export function isValidIsoDate(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!match || !parseDayFirstDate(`${match[3]}/${match[2]}/${match[1]}`)) return value
-  return `${match[3]}/${match[2]}/${match[1]}`
+  if (!match) return false
+
+  const [, year, month, day] = match
+  const parsedDate = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
+  return parsedDate.getUTCFullYear() === Number(year) &&
+    parsedDate.getUTCMonth() === Number(month) - 1 &&
+    parsedDate.getUTCDate() === Number(day)
+}
+
+export function formatDayFirstDate(value: string) {
+  if (!isValidIsoDate(value)) return value
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
 }
 
 export function parseDayFirstDate(value: string) {
@@ -108,7 +119,11 @@ export function parseDayFirstDate(value: string) {
   return `${year}-${month}-${day}`
 }
 
-export const currentVersion = getCurrentVersion() ?? gameVersions[0]
+export function getEffectiveCurrentVersion(date = new Date()) {
+  return getCurrentVersion(date) ?? gameVersions[0]
+}
+
+export const currentVersion = getEffectiveCurrentVersion()
 
 export function formatVersionDate(value: string) {
   return formatDayFirstDate(value)

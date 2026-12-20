@@ -483,6 +483,28 @@ export function calculateLightraceProjection(input: { pity: number; fatePoints: 
   }
 }
 
+export type BalanceChangeSummary = {
+  kind: 'gain' | 'spend' | 'mixed' | 'none'
+  deltaPrimogems: number
+  deltaWishes: number
+}
+
+export function summarizeBalanceChange(
+  current: { primos: number; wishes: number },
+  previous: { primos: number; wishes: number } | null | undefined,
+): BalanceChangeSummary {
+  const deltaPrimogems = current.primos - (previous?.primos ?? 0)
+  const deltaWishes = current.wishes - (previous?.wishes ?? 0)
+  const hasGain = deltaPrimogems > 0 || deltaWishes > 0
+  const hasLoss = deltaPrimogems < 0 || deltaWishes < 0
+
+  return {
+    kind: hasGain && hasLoss ? 'mixed' : hasGain ? 'gain' : hasLoss ? 'spend' : 'none',
+    deltaPrimogems,
+    deltaWishes,
+  }
+}
+
 export function calculateMetrics(input: { primogems: number; directWishes: number; pity: number; targetWishes: number; guaranteed: boolean; targetCharacterCopies?: number }) {
   const projection = calculateGachaProjection({
     primogems: input.primogems,
@@ -496,7 +518,7 @@ export function calculateMetrics(input: { primogems: number; directWishes: numbe
     totalWishes: projection.totalWishes,
     effectiveCapacity: projection.totalWishes + input.pity,
     missingWishes: Math.max(0, input.targetWishes - projection.totalWishes),
-    progressPercent: Math.min(100, (projection.totalWishes / input.targetWishes) * 100),
+    progressPercent: input.targetWishes > 0 ? Math.min(100, (projection.totalWishes / input.targetWishes) * 100) : 0,
     strictPromos: projection.guaranteedCharacterCopies,
     averagePromos: projection.expectedPromotionalCopies,
   }

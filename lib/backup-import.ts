@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { UserProfileSettings, UserStatsConfig } from './user-profile.ts'
+import { isValidIsoDate } from './versions.ts'
 
 export type BackupCharacter = {
   name: string
@@ -70,8 +71,8 @@ function isValidCharacter(value: unknown): value is BackupCharacter {
 
 function isValidLog(value: unknown): value is BackupLog {
   if (!isRecord(value)) return false
-  return typeof value.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.date) &&
-    typeof value.version === 'string' && value.version.length > 0 &&
+  return typeof value.date === 'string' && isValidIsoDate(value.date) &&
+    typeof value.version === 'string' && value.version.trim().length > 0 &&
     Number.isInteger(value.primos) && Number(value.primos) >= 0 &&
     Number.isInteger(value.wishes) && Number(value.wishes) >= 0 &&
     Number.isInteger(value.pity) && Number(value.pity) >= 0 && Number(value.pity) <= 89 &&
@@ -154,6 +155,7 @@ function ensureCapturingRadianceCounter(database: Database.Database) {
 
 export function importBackup(database: Database.Database, payload: unknown) {
   if (!isRecord(payload)) throw new BackupImportError('format')
+  if (payload.goals === undefined && payload.settings === undefined) throw new BackupImportError('format')
   if (payload.settings !== undefined && !isValidSettings(payload.settings)) throw new BackupImportError('invalid')
 
   const goals = Array.isArray(payload.goals) ? payload.goals : []
@@ -162,19 +164,21 @@ export function importBackup(database: Database.Database, payload: unknown) {
     throw new BackupImportError('invalid')
   }
 
-  const settings = payload.settings ?? undefined
+  const settings = payload.settings
 
   const restore = database.transaction(() => {
     ensureCapturingRadianceCounter(database)
     if (goals.length > 0) {
       database.prepare('DELETE FROM goals').run()
     }
-    database.prepare('INSERT INTO user_settings (id, profile_source, character_stats, weapon_stats, lifetime_stats) VALUES (1, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET profile_source=excluded.profile_source, character_stats=excluded.character_stats, weapon_stats=excluded.weapon_stats, lifetime_stats=excluded.lifetime_stats, updated_at=CURRENT_TIMESTAMP').run(
-      settings?.profileSource ?? 'average',
-      JSON.stringify(settings?.characterStats ?? {}),
-      JSON.stringify(settings?.weaponStats ?? {}),
-      JSON.stringify(settings?.lifetime ?? {}),
-    )
+    if (settings !== undefined) {
+      database.prepare('INSERT INTO user_settings (id, profile_source, character_stats, weapon_stats, lifetime_stats) VALUES (1, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET profile_source=excluded.profile_source, character_stats=excluded.character_stats, weapon_stats=excluded.weapon_stats, lifetime_stats=excluded.lifetime_stats, updated_at=CURRENT_TIMESTAMP').run(
+        settings.profileSource ?? 'average',
+        JSON.stringify(settings.characterStats ?? {}),
+        JSON.stringify(settings.weaponStats ?? {}),
+        JSON.stringify(settings.lifetime ?? {}),
+      )
+    }
 
     if (goals.length === 0) {
       return
@@ -201,7 +205,7 @@ export function importBackup(database: Database.Database, payload: unknown) {
       for (const log of goal.logs) {
         const legacyCounter = Math.max(1, Math.min(3, goal.capturingRadianceCounter ?? 1))
         const capturingRadianceCounter = log.capturingRadianceCounter ?? (log.capturingRadianceGuaranteed ? 3 : legacyCounter)
-        insertLog.run(result.lastInsertRowid, log.date, log.version, log.primos, log.wishes, log.pity, log.guaranteed ? 1 : 0, 0, capturingRadianceCounter, log.weaponPity ?? 0, log.fatePoints ?? 0, log.weaponPathName || null, log.lightracePity ?? 0, log.lightraceFatePoints ?? 0, log.lightracePathName || null)
+        insertLog.run(result.lastInsertRowid, log.date, log.version.trim(), log.primos, log.wishes, log.pity, log.guaranteed ? 1 : 0, 0, capturingRadianceCounter, log.weaponPity ?? 0, log.fatePoints ?? 0, log.weaponPathName || null, log.lightracePity ?? 0, log.lightraceFatePoints ?? 0, log.lightracePathName || null)
       }
     }
   })

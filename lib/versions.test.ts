@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formatDayFirstDate, formatVersionDate, getTargetVersionTiming, parseDayFirstDate } from './versions.ts'
+import { formatDayFirstDate, formatVersionDate, getTargetVersionTiming, isValidIsoDate, parseDayFirstDate } from './versions.ts'
 
 test('formats and parses day-first dates without changing stored ISO dates', () => {
   assert.equal(formatDayFirstDate('2026-10-17'), '17/10/2026')
@@ -13,6 +13,11 @@ test('rejects invalid day-first calendar dates', () => {
   assert.equal(parseDayFirstDate('31/02/2026'), null)
   assert.equal(parseDayFirstDate('2026-10-17'), null)
   assert.equal(formatDayFirstDate('2026-02-31'), '2026-02-31')
+  assert.equal(isValidIsoDate('2026-10-17'), true)
+  assert.equal(isValidIsoDate('2028-02-29'), true)
+  assert.equal(isValidIsoDate('2026-02-31'), false)
+  assert.equal(isValidIsoDate('2026-13-01'), false)
+  assert.equal(isValidIsoDate('17/10/2026'), false)
 })
 
 test('counts calendar days until the target version starts', () => {

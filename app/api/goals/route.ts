@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import db from '@/lib/db'
-import { replaceGoalCharacters, syncGoalCharacterCopies, type GoalCharacterInput } from '@/lib/goal-characters'
+import { getGoalCharacterCopies, replaceGoalCharacters, syncGoalCharacterCopies, type GoalCharacterInput } from '@/lib/goal-characters'
 import { getCharacterCopiesRequired } from '@/lib/calculations'
 
 export const runtime = 'nodejs'
@@ -43,9 +43,9 @@ function getGoal(id: number) {
     FROM goal_characters
     WHERE goal_id = ?
     ORDER BY id
-  `).all(id)
+  `).all(id) as GoalCharacterInput[]
   const targetCharacterCopies = characters.length > 0
-    ? syncGoalCharacterCopies(db, id)
+    ? getGoalCharacterCopies(characters)
     : goal.targetCharacterCopies
   return { ...goal, targetCharacterCopies, characters }
 }
@@ -76,8 +76,14 @@ export async function POST(request: Request) {
   const validCharacters = body?.characters === undefined ? [] : parseCharacters(body.characters)
   const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getCharacterCopies(validCharacters) : undefined)
 
-  if (!name || !Number.isInteger(targetWishes) || targetWishes <= 0 || targetCharacterCopies === undefined || !Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0 || !Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0 || (targetWeaponCopies > 0 && !targetWeaponName) || !Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0 || (targetLightraceCopies > 0 && !targetLightraceName) || !validCharacters) {
+  if (!name || !Number.isInteger(targetWishes) || targetWishes <= 0 || targetCharacterCopies === undefined || !Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0 || !Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0 || !Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0 || !validCharacters) {
     return NextResponse.json({ error: 'The goal needs a name and a valid wish target.' }, { status: 400 })
+  }
+  if (targetWeaponCopies > 0 && !targetWeaponName) {
+    return NextResponse.json({ error: 'Enter a weapon name when weapon copies are greater than 0.' }, { status: 400 })
+  }
+  if (targetLightraceCopies > 0 && !targetLightraceName) {
+    return NextResponse.json({ error: 'Enter a Lightrace target name when copies are greater than 0.' }, { status: 400 })
   }
 
   const createGoal = db.transaction(() => {
@@ -111,7 +117,8 @@ export async function PATCH(request: Request) {
 
   const body = await request.json().catch(() => ({})) as Record<string, unknown>
   const isActivation = Object.keys(body).length === 0
-  const name = typeof body.name === 'string' ? body.name.trim() : undefined
+  const hasName = Object.prototype.hasOwnProperty.call(body, 'name')
+  const name = hasName ? (typeof body.name === 'string' ? body.name.trim() : '') : undefined
   const targetWishes = body.targetWishes === undefined ? undefined : Number(body.targetWishes)
   const targetWeaponCopies = body.targetWeaponCopies === undefined ? undefined : Number(body.targetWeaponCopies)
   const targetWeaponName = body.targetWeaponName === undefined ? undefined : typeof body.targetWeaponName === 'string' ? body.targetWeaponName.trim() || null : null
@@ -123,30 +130,48 @@ export async function PATCH(request: Request) {
   const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getCharacterCopies(validCharacters) : undefined)
   const targetVersion = body.targetVersion === null ? null : typeof body.targetVersion === 'string' ? body.targetVersion.trim() || null : undefined
 
-  if (!isActivation && (!name || (targetWishes !== undefined && (!Number.isInteger(targetWishes) || targetWishes <= 0)) || (targetCharacterCopies !== undefined && (!Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0)) || (targetWeaponCopies !== undefined && (!Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0)) || (targetWeaponCopies !== undefined && targetWeaponCopies > 0 && !(targetWeaponName || null)) || (targetLightraceCopies !== undefined && (!Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0)) || (targetLightraceCopies !== undefined && targetLightraceCopies > 0 && !(targetLightraceName || null)) || (hasCharacters && !validCharacters))) {
+  if (!isActivation && ((hasName && !name) || (targetWishes !== undefined && (!Number.isInteger(targetWishes) || targetWishes <= 0)) || (targetCharacterCopies !== undefined && (!Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0)) || (targetWeaponCopies !== undefined && (!Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0)) || (targetLightraceCopies !== undefined && (!Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0)) || (hasCharacters && !validCharacters))) {
     return NextResponse.json({ error: 'The goal contains invalid data.' }, { status: 400 })
   }
 
+  let validationError: string | null = null
   const goal = db.transaction(() => {
     if (isActivation) {
+      const existing = db.prepare('SELECT id FROM goals WHERE id = ?').get(goalId)
+      if (!existing) return undefined
       db.prepare("UPDATE goals SET status = 'archived' WHERE status = 'active'").run()
       db.prepare("UPDATE goals SET status = 'active' WHERE id = ?").run(goalId)
     } else {
       const current = db.prepare('SELECT name, target_wishes AS targetWishes, target_character_copies AS targetCharacterCopies, target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName, target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName, target_version AS targetVersion FROM goals WHERE id = ?').get(goalId) as { name: string; targetWishes: number; targetCharacterCopies: number; targetWeaponCopies: number; targetWeaponName: string | null; targetLightraceCopies: number; targetLightraceName: string | null; targetVersion: string | null } | undefined
       if (!current) return undefined
+      const nextWeaponCopies = targetWeaponCopies ?? current.targetWeaponCopies
+      const nextWeaponName = targetWeaponName === undefined ? current.targetWeaponName : targetWeaponName
+      const nextLightraceCopies = targetLightraceCopies ?? current.targetLightraceCopies
+      const nextLightraceName = targetLightraceName === undefined ? current.targetLightraceName : targetLightraceName
+      if (nextWeaponCopies > 0 && !nextWeaponName) {
+        validationError = 'Enter a weapon name when weapon copies are greater than 0.'
+        return undefined
+      }
+      if (nextLightraceCopies > 0 && !nextLightraceName) {
+        validationError = 'Enter a Lightrace target name when copies are greater than 0.'
+        return undefined
+      }
       db.prepare(`
         UPDATE goals
         SET name = ?, target_wishes = ?, target_character_copies = ?, target_weapon_copies = ?, target_weapon_name = ?, target_lightrace_copies = ?, target_lightrace_name = ?, target_version = ?
         WHERE id = ?
-      `).run(name ?? current.name, targetWishes ?? current.targetWishes, targetCharacterCopies ?? current.targetCharacterCopies, targetWeaponCopies ?? current.targetWeaponCopies, targetWeaponName === undefined ? current.targetWeaponName : targetWeaponName, targetLightraceCopies ?? current.targetLightraceCopies, targetLightraceName === undefined ? current.targetLightraceName : targetLightraceName, targetVersion === undefined ? current.targetVersion : targetVersion, goalId)
+      `).run(name ?? current.name, targetWishes ?? current.targetWishes, targetCharacterCopies ?? current.targetCharacterCopies, nextWeaponCopies, nextWeaponName, nextLightraceCopies, nextLightraceName, targetVersion === undefined ? current.targetVersion : targetVersion, goalId)
 
       if (hasCharacters && validCharacters) {
         replaceGoalCharacters(db, goalId, validCharacters)
+      } else if (requestedCharacterCopies !== undefined) {
+        syncGoalCharacterCopies(db, goalId)
       }
     }
     return getGoal(goalId)
   })()
 
+  if (validationError) return NextResponse.json({ error: validationError }, { status: 400 })
   if (!goal) return NextResponse.json({ error: 'Goal not found.' }, { status: 404 })
   return NextResponse.json(goal)
 }

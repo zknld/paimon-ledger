@@ -16,6 +16,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'The character needs a name and a valid constellation count.' }, { status: 400 })
   }
 
+  const goalExists = db.prepare('SELECT id FROM goals WHERE id = ?').get(goalId)
+  if (!goalExists) {
+    return NextResponse.json({ error: 'Goal not found.' }, { status: 404 })
+  }
+
   const result = db.transaction(() => {
     const inserted = db.prepare(`
       INSERT INTO goal_characters (goal_id, name, constellations, current_constellations, release_version)

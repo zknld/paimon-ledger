@@ -40,7 +40,20 @@ export async function POST(request: Request) {
       : NextResponse.json({ error: 'Invalid password.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
   }
 
-  const body = await request.json().catch(() => null)
+  const rawBody = await request.text().catch(() => '')
+  if (rawBody.length > 2048) {
+    const failedAttempt = recordFailedLogin(clientKey)
+    return failedAttempt.limited
+      ? rateLimitedResponse(failedAttempt.retryAfterSeconds)
+      : NextResponse.json({ error: 'Invalid password.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
+  }
+
+  let body: { password?: unknown } | null = null
+  try {
+    body = JSON.parse(rawBody) as { password?: unknown }
+  } catch {
+    body = null
+  }
   const candidate = typeof body?.password === 'string' ? body.password : ''
   const valid = candidate.length <= 1024 && verifyAppPassword(candidate, configuredPassword)
 

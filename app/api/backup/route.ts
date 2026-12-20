@@ -4,10 +4,21 @@ import { BackupImportError, importBackup, type BackupGoal } from '@/lib/backup-i
 
 export const runtime = 'nodejs'
 
+function parseJsonObject(value: string | undefined) {
+  if (!value) return {}
+  try {
+    const parsed = JSON.parse(value)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
 function readBackup() {
   const goals = db.prepare(`
     SELECT id, name, target_wishes AS targetWishes,
       target_character_copies AS targetCharacterCopies,
+      capturing_radiance_counter AS capturingRadianceCounter,
       target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName,
       target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName,
       target_version AS targetVersion, status
@@ -27,9 +38,9 @@ function readBackup() {
   const settings = settingsRow
     ? {
         profileSource: settingsRow.profileSource ?? 'average',
-        characterStats: settingsRow.characterStats ? JSON.parse(settingsRow.characterStats) : {},
-        weaponStats: settingsRow.weaponStats ? JSON.parse(settingsRow.weaponStats) : {},
-        lifetime: settingsRow.lifetimeStats ? JSON.parse(settingsRow.lifetimeStats) : {},
+        characterStats: parseJsonObject(settingsRow.characterStats),
+        weaponStats: parseJsonObject(settingsRow.weaponStats),
+        lifetime: parseJsonObject(settingsRow.lifetimeStats),
       }
     : undefined
 

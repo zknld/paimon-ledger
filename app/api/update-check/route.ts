@@ -9,6 +9,7 @@ export async function GET(request: Request) {
   try {
     const response = await fetch(RELEASES_FEED_URL, {
       headers: { Accept: 'application/atom+xml' },
+      signal: AbortSignal.timeout(5000),
       next: { revalidate: 3600 },
     })
     if (!response.ok) return NextResponse.json({ updateAvailable: false })

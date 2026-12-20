@@ -7,7 +7,8 @@ import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
 import { fetchJson } from '@/lib/client-fetch'
-import { getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel } from '@/lib/calculations'
+import { sortLogsNewestFirst } from '@/lib/daily-log-query'
+import { getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel, summarizeBalanceChange } from '@/lib/calculations'
 import { formatDayFirstDate, parseDayFirstDate } from '@/lib/versions'
 
 type Log = {
@@ -33,6 +34,7 @@ export default function LogsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
   const [editingLog, setEditingLog] = useState<Log | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
   const [editError, setEditError] = useState('')
 
   useEffect(() => {
@@ -50,18 +52,22 @@ export default function LogsPage() {
 
   async function removeLog(id: number) {
     setError('')
-    const response = await fetch(`/api/logs?id=${id}`, { method: 'DELETE' })
-    if (!response.ok) {
-      setError('Could not delete the log entry.')
-      return
+    try {
+      const response = await fetch(`/api/logs?id=${id}`, { method: 'DELETE' })
+      if (!response.ok) {
+        setError('Could not delete the log entry.')
+        return
+      }
+      setLogs((currentLogs) => currentLogs.filter((log) => log.id !== id))
+      notifySidebarDataChanged()
+    } catch {
+      setError('Could not reach the server. Please try again.')
     }
-    setLogs((currentLogs) => currentLogs.filter((log) => log.id !== id))
-    notifySidebarDataChanged()
   }
 
   async function saveLog(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!editingLog) return
+    if (!editingLog || isSaving) return
 
     const form = new FormData(event.currentTarget)
     const date = parseDayFirstDate(String(form.get('date') ?? ''))
@@ -83,21 +89,29 @@ export default function LogsPage() {
       lightracePity: editingLog.lightracePity,
       lightraceFatePoints: editingLog.lightraceFatePoints,
     }
-    const response = await fetch(`/api/logs?id=${editingLog.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updatedLog),
-    })
-    if (!response.ok) {
-      const result = await response.json().catch(() => null)
-      setEditError(result?.error ?? 'Could not update the log entry.')
-      return
-    }
-
-    setLogs((currentLogs) => currentLogs.map((log) => log.id === editingLog.id ? { ...log, ...updatedLog } : log))
-    setEditingLog(null)
+    setIsSaving(true)
     setEditError('')
-    notifySidebarDataChanged()
+    try {
+      const response = await fetch(`/api/logs?id=${editingLog.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedLog),
+      })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null) as { error?: string } | null
+        setEditError(result?.error ?? 'Could not update the log entry.')
+        return
+      }
+
+      setLogs((currentLogs) => sortLogsNewestFirst(currentLogs.map((log) => log.id === editingLog.id ? { ...log, ...updatedLog } : log)))
+      setEditingLog(null)
+      setEditError('')
+      notifySidebarDataChanged()
+    } catch {
+      setEditError('Could not reach the server. Please try again.')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const filteredLogs = logs.filter((log) => {
@@ -161,11 +175,19 @@ export default function LogsPage() {
               <div className="logbook-rows mt-4" role="list" aria-label="Savings entries">
                 {filteredLogs.map((log, index) => {
                   const previousLog = logs.find((candidate) => candidate.goalId === log.goalId && candidate.date < log.date)
-                  const deltaPrimogems = log.primos - (previousLog?.primos ?? 0)
-                  const deltaWishes = log.wishes - (previousLog?.wishes ?? 0)
-                  const gainedPrimogems = Math.max(0, deltaPrimogems)
-                  const gainedWishes = Math.max(0, deltaWishes)
-                  const hasGains = gainedPrimogems > 0 || gainedWishes > 0
+                  const change = summarizeBalanceChange(log, previousLog)
+                  const changeLabel = change.kind === 'gain'
+                    ? 'Gained:'
+                    : change.kind === 'spend'
+                      ? 'Spent:'
+                      : change.kind === 'mixed'
+                        ? 'Changed:'
+                        : 'No change'
+                  const changeColor = change.kind === 'gain'
+                    ? 'text-accent'
+                    : change.kind === 'spend'
+                      ? 'text-destructive'
+                      : 'text-muted-foreground'
 
                   return (
                     <Fragment key={log.id}>
@@ -222,12 +244,22 @@ export default function LogsPage() {
                       {previousLog && index < filteredLogs.length - 1 && (
                         <div className="flex min-w-0 items-center gap-2 px-4 text-[10px] font-medium" aria-label="Change since previous entry">
                           <span className="h-px min-w-3 flex-1 bg-border/70" />
-                          <span className={hasGains ? 'text-accent' : deltaPrimogems < 0 ? 'text-destructive' : 'text-muted-foreground'}>
-                            {hasGains ? 'Gained:' : deltaPrimogems < 0 ? 'Spent' : 'No change'}
-                          </span>
-                          {gainedWishes > 0 && <WishAmount value={gainedWishes} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />}
-                          {gainedPrimogems > 0 && gainedWishes > 0 && <span className="text-muted-foreground">+</span>}
-                          {gainedPrimogems > 0 && <PrimogemAmount value={gainedPrimogems} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />}
+                          <span className={changeColor}>{changeLabel}</span>
+                          {change.deltaWishes !== 0 && (
+                            <WishAmount
+                              value={`${change.kind === 'mixed' && change.deltaWishes > 0 ? '+' : change.kind === 'spend' || change.deltaWishes < 0 ? '-' : ''}${new Intl.NumberFormat('en-US').format(Math.abs(change.deltaWishes))}`}
+                              className="text-[10px] font-medium text-muted-foreground"
+                              iconClassName="size-2.5"
+                            />
+                          )}
+                          {change.deltaPrimogems !== 0 && change.deltaWishes !== 0 && <span className="text-muted-foreground">·</span>}
+                          {change.deltaPrimogems !== 0 && (
+                            <PrimogemAmount
+                              value={`${change.kind === 'mixed' && change.deltaPrimogems > 0 ? '+' : change.kind === 'spend' || change.deltaPrimogems < 0 ? '-' : ''}${new Intl.NumberFormat('en-US').format(Math.abs(change.deltaPrimogems))}`}
+                              className="text-[10px] font-medium text-muted-foreground"
+                              iconClassName="size-2.5"
+                            />
+                          )}
                           <span className="h-px min-w-3 flex-1 bg-border/70" />
                         </div>
                       )}
@@ -244,14 +276,16 @@ export default function LogsPage() {
         </section>
       </div>
       {editingLog && (
-        <LogEditDialog key={editingLog.id} log={editingLog} error={editError} onClose={() => { setEditingLog(null); setEditError('') }} onSubmit={saveLog} />
+        <LogEditDialog key={editingLog.id} log={editingLog} isSaving={isSaving} error={editError} onClose={() => { setEditingLog(null); setEditError('') }} onSubmit={saveLog} />
       )}
     </main>
   )
 }
 
-function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: string; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+function LogEditDialog({ log, isSaving, error, onClose, onSubmit }: { log: Log; isSaving: boolean; error: string; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const [standardLastFiveStar, setStandardLastFiveStar] = useState(Boolean(log.guaranteed))
+  const [capturingRadianceCounter, setCapturingRadianceCounter] = useState(String(log.capturingRadianceCounter))
+  const crCounterValue = Number(capturingRadianceCounter)
 
   return (
     <AppDialog ariaLabel={`Edit entry from ${formatDayFirstDate(log.date)}`} onClose={onClose}>
@@ -288,16 +322,16 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
               </fieldset>
               {standardLastFiveStar ? (
                 <>
-                  <input type="hidden" name="capturingRadianceCounter" value={log.capturingRadianceCounter} />
-                  <p role="status" className="rounded-lg border border-accent-secondary/25 bg-accent-secondary/5 px-3 py-3 text-sm leading-relaxed text-foreground sm:col-span-2">You have an active guarantee. Your next 5★ will be the featured character by guarantee. Capturing Radiance does not apply. Guaranteed featured characters do not count as 50/50 wins and do not break the streak.<span className="mt-1 block text-xs text-muted-foreground">CR {log.capturingRadianceCounter} · {getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)} held for a future lost 50/50.</span></p>
+                  <input type="hidden" name="capturingRadianceCounter" value={capturingRadianceCounter} />
+                  <p role="status" className="rounded-lg border border-accent-secondary/25 bg-accent-secondary/5 px-3 py-3 text-sm leading-relaxed text-foreground sm:col-span-2">You have an active guarantee. Your next 5★ will be the featured character by guarantee. Capturing Radiance does not apply. Guaranteed featured characters do not count as 50/50 wins and do not break the streak.<span className="mt-1 block text-xs text-muted-foreground">CR {crCounterValue} · {getCapturingRadianceEstimateLabel(crCounterValue)} held for a future lost 50/50.</span></p>
                 </>
               ) : (
                 <label className="field sm:col-span-2">
                   <span>How many times have you lost the 50/50 since your last 50/50 WIN?</span>
-                  <select required name="capturingRadianceCounter" defaultValue={log.capturingRadianceCounter}>
+                  <select required name="capturingRadianceCounter" value={capturingRadianceCounter} onChange={(event) => setCapturingRadianceCounter(event.target.value)}>
                     <option value="1">None</option><option value="2">Once</option><option value="3">Twice</option>
                   </select>
-                  <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">CR {log.capturingRadianceCounter} · Activation chance: {getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)}</span>
+                  <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">CR {crCounterValue} · Activation chance: {getCapturingRadianceEstimateLabel(crCounterValue)}</span>
                   <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">Note: Wins obtained through a guarantee do NOT count as 50/50 wins and do NOT break the streak.</span>
                 </label>
               )}
@@ -307,13 +341,18 @@ function LogEditDialog({ log, error, onClose, onSubmit }: { log: Log; error: str
             <summary className="cursor-pointer text-sm font-semibold select-none">Weapon banner</summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="field"><span>Weapon pity</span><input required min="0" max="79" type="number" name="weaponPity" defaultValue={log.weaponPity} /></label>
-              <label className="field"><span>Weapon fate points</span><input required min="0" max="1" type="number" name="fatePoints" defaultValue={log.fatePoints} /></label>
+              <label className="field">
+                <span>Weapon fate points</span>
+                <select name="fatePoints" defaultValue={String(log.fatePoints)}>
+                  <option value="0">0 points</option><option value="1">1 · Guaranteed</option>
+                </select>
+              </label>
             </div>
           </details>
           {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
           <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col-reverse gap-2 border-t border-border bg-card/95 px-6 py-4 sm:flex-row sm:justify-end">
             <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted">Cancel</button>
-            <button type="submit" className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground">Save changes</button>
+            <button type="submit" disabled={isSaving} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">{isSaving ? 'Saving...' : 'Save changes'}</button>
           </div>
         </form>
       </div>

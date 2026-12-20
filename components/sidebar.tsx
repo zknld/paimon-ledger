@@ -5,6 +5,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { fetchJson, invalidatePendingJsonRequests } from '@/lib/client-fetch'
+import { ChangelogDialogGate } from '@/components/changelog-dialog'
 import { WishAmount } from '@/components/wish-amount'
 import {
   ArrowUpCircle,
@@ -112,6 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div key={pathname} className={`min-w-0 flex-1 ${shouldAnimatePage ? 'route-page-enter' : ''}`}>
         <DashboardReadyContext.Provider value={notifyDashboardReady}>{children}</DashboardReadyContext.Provider>
       </div>
+      <ChangelogDialogGate />
     </div>
   )
 }
@@ -210,9 +212,13 @@ export function Sidebar({ activeView }: SidebarProps) {
 
       <div className="mt-6 border-t border-border/70 px-4 pt-4 text-xs text-muted-foreground">
         <div className="flex h-8 items-center justify-between">
-          <a href={`https://git.sparklebox.net/sparkle/paimon-ledger/-/releases/${encodeURIComponent(appVersion)}`} target="_blank" rel="noreferrer" className="flex h-full min-w-0 flex-1 items-center transition-colors hover:text-foreground">
-            Version {appVersion}
-          </a>
+          {appVersion === 'dev' ? (
+            <span className="flex h-full min-w-0 flex-1 items-center">Version {appVersion}</span>
+          ) : (
+            <a href={`https://git.sparklebox.net/sparkle/paimon-ledger/releases/tag/${encodeURIComponent(appVersion)}`} target="_blank" rel="noreferrer" className="flex h-full min-w-0 flex-1 items-center transition-colors hover:text-foreground">
+              Version {appVersion}
+            </a>
+          )}
           <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noreferrer" aria-label="Open repository" title="Open repository" className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
             <ExternalLink className="size-3.5" />
           </a>

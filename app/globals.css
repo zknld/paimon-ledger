@@ -335,10 +335,6 @@ body {
   }
 }
 
-.login-transition-snapshot * {
-  animation: none !important;
-}
-
 .app-dialog::backdrop {
   background: rgba(14, 12, 20, .68);
   backdrop-filter: blur(10px) saturate(115%);
@@ -441,22 +437,24 @@ body {
   transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
 }
 
-.app-dialog .sticky.bottom-0 button[type='button'] {
+.app-dialog .sticky.bottom-0 button[type='button']:not([data-dialog-primary='true']) {
   border-color: var(--border);
   background: var(--secondary);
   color: var(--secondary-foreground);
 }
 
-.app-dialog .sticky.bottom-0 button[type='button']:hover {
+.app-dialog .sticky.bottom-0 button[type='button']:not([data-dialog-primary='true']):hover {
   background: color-mix(in srgb, var(--secondary) 78%, var(--accent));
 }
 
-.app-dialog .sticky.bottom-0 button[type='submit'] {
+.app-dialog .sticky.bottom-0 button[type='submit'],
+.app-dialog .sticky.bottom-0 button[data-dialog-primary='true'] {
   background: var(--primary);
   color: var(--primary-foreground);
 }
 
-.app-dialog .sticky.bottom-0 button[type='submit']:hover {
+.app-dialog .sticky.bottom-0 button[type='submit']:hover,
+.app-dialog .sticky.bottom-0 button[data-dialog-primary='true']:hover {
   background: color-mix(in srgb, var(--primary) 86%, white);
 }
 
@@ -469,6 +467,7 @@ body {
 .app-dialog > div > div:nth-child(2) {
   min-height: 0;
   flex: 1;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

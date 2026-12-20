@@ -118,7 +118,7 @@ export default function SettingsPage() {
       link.href = url
       link.download = `paimons-ledger-${new Date().toISOString().slice(0, 10)}.json`
       link.click()
-      URL.revokeObjectURL(url)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       setStatus('Backup exported successfully.')
     } catch (exportError) {
       setError(exportError instanceof Error ? exportError.message : 'Could not export the backup.')
@@ -138,11 +138,11 @@ export default function SettingsPage() {
     try {
       const contents = await file.text()
       const response = await fetch('/api/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: contents })
-      const result = await response.json()
+      const result = await response.json().catch(() => ({})) as { error?: string; imported?: number }
       if (!response.ok) throw new Error(result.error ?? 'Could not import the backup.')
       hasUnsavedProfileChanges.current = false
       notifySidebarDataChanged()
-      setStatus(`Imported ${result.imported} goal${result.imported === 1 ? '' : 's'}.`)
+      setStatus(`Imported ${result.imported ?? 0} goal${result.imported === 1 ? '' : 's'}.`)
     } catch (importError) {
       setError(importError instanceof Error ? importError.message : 'Could not import the backup.')
     } finally {
@@ -155,14 +155,20 @@ export default function SettingsPage() {
     setLoading(true)
     setError('')
     setStatus('')
-    const response = await fetch('/api/backup', { method: 'DELETE' })
-    if (response.ok) {
-      hasUnsavedProfileChanges.current = false
-      notifySidebarDataChanged()
-      setStatus('All data has been deleted.')
+    try {
+      const response = await fetch('/api/backup', { method: 'DELETE' })
+      if (response.ok) {
+        hasUnsavedProfileChanges.current = false
+        notifySidebarDataChanged()
+        setStatus('All data has been deleted.')
+      } else {
+        setError('Could not delete all data.')
+      }
+    } catch {
+      setError('Could not reach the server. Please try again.')
+    } finally {
+      setLoading(false)
     }
-    else setError('Could not delete all data.')
-    setLoading(false)
   }
 
   async function logout() {

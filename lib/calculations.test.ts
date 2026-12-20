@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CAPTURING_RADIANCE_LEVEL_TWO_RATE, calculateAverageDailyPrimogemChange, calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateGoalProjection, calculateLightraceProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel, getCapturingRadianceProbability, getCharacterFiveStarProbability } from './calculations.ts'
+import { CAPTURING_RADIANCE_LEVEL_TWO_RATE, calculateAverageDailyPrimogemChange, calculateAverageDailyWishChange, calculateCharacterWishEstimate, calculateGachaProjection, calculateGoalProjection, calculateLightraceProjection, calculateMetrics, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel, getCapturingRadianceProbability, getCharacterFiveStarProbability, summarizeBalanceChange } from './calculations.ts'
 import { getWin50Percent, hasPersonalGachaStats, normalizeUserStatsConfig } from './user-profile.ts'
 
 test('calculates the personal 50:50 rate from wins and attempts', () => {
@@ -302,4 +302,33 @@ test('models Lightrace as a separate 50/50 path with its own Fate Point', () => 
   assert.ok(Math.abs(fatePointAtSoftPity.expectedWishes - 3.98) < 0.02)
   assert.equal(fatePointAtSoftPity.worstCaseWishes, 16)
   assert.equal(fatePointAtSoftPity.guaranteedCopies, 1)
+})
+
+test('summarizes balance gains, wish-only spending, mixed conversions, and unchanged entries', () => {
+  assert.deepEqual(summarizeBalanceChange({ primos: 1600, wishes: 2 }, { primos: 1200, wishes: 1 }), {
+    kind: 'gain',
+    deltaPrimogems: 400,
+    deltaWishes: 1,
+  })
+  assert.deepEqual(summarizeBalanceChange({ primos: 1600, wishes: 5 }, { primos: 1600, wishes: 10 }), {
+    kind: 'spend',
+    deltaPrimogems: 0,
+    deltaWishes: -5,
+  })
+  assert.deepEqual(summarizeBalanceChange({ primos: 0, wishes: 20 }, { primos: 3200, wishes: 0 }), {
+    kind: 'mixed',
+    deltaPrimogems: -3200,
+    deltaWishes: 20,
+  })
+  assert.deepEqual(summarizeBalanceChange({ primos: 1600, wishes: 2 }, { primos: 1600, wishes: 2 }), {
+    kind: 'none',
+    deltaPrimogems: 0,
+    deltaWishes: 0,
+  })
+})
+
+test('guards calculateMetrics against zero or negative target wishes', () => {
+  const zeroTarget = calculateMetrics({ primogems: 1600, directWishes: 2, pity: 10, targetWishes: 0, guaranteed: false })
+  assert.equal(zeroTarget.progressPercent, 0)
+  assert.equal(Number.isFinite(zeroTarget.progressPercent), true)
 })

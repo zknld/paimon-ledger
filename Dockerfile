@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/app/.next/cache pnpm exec tsc --noEmit
 RUN --mount=type=cache,target=/app/.next/cache pnpm build
 
 FROM base AS runner
-ARG APP_VERSION=1.8.0
+ARG APP_VERSION=1.9.0
 ENV NODE_ENV=production
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
@@ -42,6 +42,7 @@ RUN sqlite_package="$(find /app/node_modules/.pnpm -mindepth 1 -maxdepth 1 -type
   && node -e "require('better-sqlite3')"
 COPY --from=builder --chown=nextjs:nodejs /app/docker-version-check.cjs ./docker-version-check.cjs
 COPY --chown=nextjs:nodejs SPARKLE.ENV ./SPARKLE.ENV
+COPY --chown=nextjs:nodejs .changelog ./.changelog
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/
 
 RUN rm -rf /app/data && install -d -o nextjs -g nodejs /app/data

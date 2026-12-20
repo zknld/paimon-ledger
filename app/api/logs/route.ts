@@ -1,19 +1,26 @@
 import { NextResponse } from 'next/server'
 import db from '@/lib/db'
 import { getDailyLogs } from '@/lib/daily-log-query'
+import { isValidIsoDate } from '@/lib/versions'
 
 export const runtime = 'nodejs'
 
 export async function GET(request: Request) {
   const goalIdParam = new URL(request.url).searchParams.get('goalId')
-  return NextResponse.json(getDailyLogs(db, goalIdParam === null ? undefined : Number(goalIdParam)))
+  if (goalIdParam === null) return NextResponse.json(getDailyLogs(db))
+
+  const goalId = Number(goalIdParam)
+  if (!Number.isInteger(goalId) || goalId <= 0) {
+    return NextResponse.json({ error: 'A valid goal ID is required.' }, { status: 400 })
+  }
+  return NextResponse.json(getDailyLogs(db, goalId))
 }
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   const goalId = Number(body?.goalId)
   const date = typeof body?.date === 'string' ? body.date : ''
-  const version = typeof body?.version === 'string' ? body.version : ''
+  const version = typeof body?.version === 'string' ? body.version.trim() : ''
   const primos = Number(body?.primos)
   const wishes = Number(body?.wishes)
   const pity = Number(body?.pity)
@@ -24,7 +31,7 @@ export async function POST(request: Request) {
   const lightracePity = Number(body?.lightracePity ?? 0)
   const lightraceFatePoints = Number(body?.lightraceFatePoints ?? 0)
 
-  if (!Number.isInteger(goalId) || goalId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 1 || capturingRadianceCounter > 3 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
+  if (!Number.isInteger(goalId) || goalId <= 0 || !isValidIsoDate(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 1 || capturingRadianceCounter > 3 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
     return NextResponse.json({ error: 'The log entry contains invalid data.' }, { status: 400 })
   }
 
@@ -80,7 +87,7 @@ export async function PATCH(request: Request) {
   if (!Number.isInteger(logId) || logId <= 0) {
     return NextResponse.json({ error: 'A valid log entry ID is required.' }, { status: 400 })
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 1 || capturingRadianceCounter > 3 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
+  if (!isValidIsoDate(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 1 || capturingRadianceCounter > 3 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
     return NextResponse.json({ error: 'The log entry contains invalid data.' }, { status: 400 })
   }
 

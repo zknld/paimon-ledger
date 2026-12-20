@@ -230,3 +230,49 @@ test('imports version-one backups that predate the new account-state fields', ()
     database.close()
   }
 })
+
+test('preserves existing profile settings when restoring a backup without a settings block', () => {
+  const database = createDatabase()
+  database.prepare("INSERT INTO user_settings (id, profile_source, character_stats, weapon_stats, lifetime_stats) VALUES (1, 'manual', '{\"pityAverage\":60}', '{}', '{}')").run()
+
+  try {
+    assert.equal(importBackup(database, {
+      goals: [{
+        name: 'Goals only',
+        targetWishes: 120,
+        targetCharacterCopies: 1,
+        targetVersion: null,
+        status: 'active',
+        characters: [],
+        logs: [],
+      }],
+    }), 1)
+    assert.deepEqual(database.prepare('SELECT profile_source AS profileSource, character_stats AS characterStats FROM user_settings WHERE id = 1').get(), {
+      profileSource: 'manual',
+      characterStats: '{"pityAverage":60}',
+    })
+  } finally {
+    database.close()
+  }
+})
+
+test('rejects empty backup payloads and invalid calendar log dates', () => {
+  const database = createDatabase()
+
+  try {
+    assert.throws(() => importBackup(database, {}), (error) => error instanceof BackupImportError && error.kind === 'format')
+    assert.throws(() => importBackup(database, {
+      goals: [{
+        name: 'Bad date',
+        targetWishes: 100,
+        targetCharacterCopies: 1,
+        targetVersion: null,
+        status: 'active',
+        characters: [],
+        logs: [{ date: '2026-02-31', version: '7.3 phase 1', primos: 160, wishes: 1, pity: 0, guaranteed: 0 }],
+      }],
+    }), (error) => error instanceof BackupImportError && error.kind === 'invalid')
+  } finally {
+    database.close()
+  }
+})

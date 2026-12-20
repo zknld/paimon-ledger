@@ -20,8 +20,8 @@ import { PrimogemAmount } from '@/components/primogem-amount'
 import { WishAmount } from '@/components/wish-amount'
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
-import { currentVersion, formatDayFirstDate, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, parseDayFirstDate, type TargetVersionTiming } from '@/lib/versions'
-import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateGoalProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel } from '@/lib/calculations'
+import { getEffectiveCurrentVersion, formatDayFirstDate, formatVersionDate, getTargetVersionTiming, getVersionLabel, getVersionSchedule, getVersionStatus, getVersionWindow, parseDayFirstDate, type TargetVersionTiming } from '@/lib/versions'
+import { calculateAverageDailyPrimogemChange, calculateGachaProjection, calculateGoalProjection, calculateWeaponGuaranteedCost, getCapturingRadianceEstimateLabel, getCapturingRadiancePercentageLabel, summarizeBalanceChange } from '@/lib/calculations'
 import { getWin50Percent, hasPersonalGachaStats, type UserProfileSettings } from '@/lib/user-profile'
 
 type Goal = {
@@ -66,6 +66,7 @@ export default function Page() {
   const [logsLoadedForGoalId, setLogsLoadedForGoalId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [showLogForm, setShowLogForm] = useState(false)
+  const [isSavingLog, setIsSavingLog] = useState(false)
   const [logFormError, setLogFormError] = useState('')
   const [primos, setPrimos] = useState('')
   const [wishes, setWishes] = useState('')
@@ -111,14 +112,17 @@ export default function Page() {
       return
     }
     const goalId = activeGoal.id
+    let active = true
 
     function loadLogs() {
       fetchJson<Log[]>(`/api/logs?goalId=${goalId}`)
         .then((nextLogs) => {
+          if (!active) return
           setLogs(nextLogs)
           setLogsLoadedForGoalId(goalId)
         })
         .catch(() => {
+          if (!active) return
           setError('Could not load logs for this goal.')
           setLogsLoadedForGoalId(goalId)
         })
@@ -126,7 +130,10 @@ export default function Page() {
 
     loadLogs()
     window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
-    return () => window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
+    return () => {
+      active = false
+      window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadLogs)
+    }
   }, [activeGoal])
 
   const hasLoadedInitialDashboardData = !isLoading && hasLoadedProfile && (!activeGoal || logsLoadedForGoalId === activeGoal.id)
@@ -135,7 +142,8 @@ export default function Page() {
     if (hasLoadedInitialDashboardData) notifyDashboardReady()
   }, [hasLoadedInitialDashboardData, notifyDashboardReady])
 
-  const current = logs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceCounter: 1, weaponPity: 0, fatePoints: 0 }
+  const activeLogs = activeGoal && logsLoadedForGoalId === activeGoal.id ? logs : []
+  const current = activeLogs[0] ?? { primos: 0, wishes: 0, pity: 0, guaranteed: false, capturingRadianceCounter: 1, weaponPity: 0, fatePoints: 0 }
   const todayLabel = formatDayFirstDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
   const available = Math.floor(current.primos / 160) + current.wishes
   const usesPersonalCharacterStats = userProfile ? hasPersonalGachaStats(userProfile.characterStats) : false
@@ -169,39 +177,48 @@ export default function Page() {
   const progress = activeGoal ? Math.min(100, Math.round((available / activeGoal.targetWishes) * 100)) : 0
   const versionSchedule = getVersionSchedule()
   const chartPoints = useMemo(() => {
-    return [...logs].reverse().map((log) => ({
+    return [...activeLogs].reverse().map((log) => ({
       id: log.id,
       date: log.date,
       primogems: log.primos,
       directWishes: log.wishes,
       totalWishes: log.primos / 160 + log.wishes,
     }))
-  }, [logs])
-  const averageDailyPrimogemGain = useMemo(() => calculateAverageDailyPrimogemChange(logs.map((log) => ({
+  }, [activeLogs])
+  const averageDailyPrimogemGain = useMemo(() => calculateAverageDailyPrimogemChange(activeLogs.map((log) => ({
     date: log.date,
     primogems: log.primos,
-  }))), [logs])
+  }))), [activeLogs])
 
   async function activateGoal(goal: Goal) {
     if (goal.status === 'active') {
       setActiveGoal(goal)
-      return
+      return true
     }
-    const response = await fetch(`/api/goals?id=${goal.id}`, { method: 'PATCH' })
-    if (!response.ok) {
-      setError('Could not activate the goal.')
-      return
+    try {
+      const response = await fetch(`/api/goals?id=${goal.id}`, { method: 'PATCH' })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null) as { error?: string } | null
+        setError(result?.error ?? 'Could not activate the goal.')
+        return false
+      }
+      const activatedGoal = await response.json() as Goal
+      setGoals((currentGoals) => currentGoals.map((currentGoal) => currentGoal.id === activatedGoal.id ? activatedGoal : { ...currentGoal, status: currentGoal.status === 'active' ? 'archived' : currentGoal.status }))
+      setActiveGoal(activatedGoal)
+      setError('')
+      notifySidebarDataChanged()
+      return true
+    } catch {
+      setError('Could not reach the server to activate the goal.')
+      return false
     }
-    const activatedGoal = await response.json() as Goal
-    setGoals((currentGoals) => currentGoals.map((currentGoal) => currentGoal.id === activatedGoal.id ? activatedGoal : { ...currentGoal, status: currentGoal.status === 'active' ? 'archived' : currentGoal.status }))
-    setActiveGoal(activatedGoal)
-    notifySidebarDataChanged()
   }
 
   async function openLogForm() {
     if (activeGoal?.status !== 'active') {
       if (!activeGoal) return
-      await activateGoal(activeGoal)
+      const activated = await activateGoal(activeGoal)
+      if (!activated) return
     }
     setPrimos(String(current.primos))
     setWishes(String(current.wishes))
@@ -210,44 +227,55 @@ export default function Page() {
     setCapturingRadianceCounter(String(current.capturingRadianceCounter))
     setWeaponPity(String(current.weaponPity))
     setFatePoints(String(current.fatePoints))
+    setLogDate(formatDayFirstDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
     setLogFormError('')
     setShowLogForm(true)
   }
 
   async function addLog(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!activeGoal) return
+    if (!activeGoal || isSavingLog) return
     setLogFormError('')
     const storedDate = parseDayFirstDate(logDate)
     if (!storedDate) {
       setLogFormError('Enter a valid date in DD/MM/YYYY format.')
       return
     }
-    const response = await fetch('/api/logs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        goalId: activeGoal.id,
-        date: storedDate,
-        version: getVersionLabel(currentVersion),
-        primos: Number(primos),
-        wishes: Number(wishes),
-        pity: Number(pity),
-        guaranteed,
-        capturingRadianceCounter: Number(capturingRadianceCounter),
-        weaponPity: Number(weaponPity),
-        fatePoints: Number(fatePoints),
-      }),
-    })
-    if (!response.ok) {
-      setLogFormError((await response.json()).error ?? 'Could not save the log entry.')
-      return
+    setIsSavingLog(true)
+    try {
+      const response = await fetch('/api/logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          goalId: activeGoal.id,
+          date: storedDate,
+          version: getVersionLabel(getEffectiveCurrentVersion()),
+          primos: Number(primos),
+          wishes: Number(wishes),
+          pity: Number(pity),
+          guaranteed,
+          capturingRadianceCounter: Number(capturingRadianceCounter),
+          weaponPity: Number(weaponPity),
+          fatePoints: Number(fatePoints),
+        }),
+      })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null) as { error?: string } | null
+        setLogFormError(result?.error ?? 'Could not save the log entry.')
+        return
+      }
+      const log = await response.json() as Log
+      setLogs((currentLogs) => sortLogsNewestFirst([log, ...currentLogs]))
+      setLogsLoadedForGoalId(activeGoal.id)
+      setError('')
+      notifySidebarDataChanged()
+      setShowLogForm(false)
+      setLogDate(formatDayFirstDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
+    } catch {
+      setLogFormError('Could not reach the server. Please try again.')
+    } finally {
+      setIsSavingLog(false)
     }
-    const log = await response.json() as Log
-    setLogs((currentLogs) => sortLogsNewestFirst([log, ...currentLogs]))
-    notifySidebarDataChanged()
-    setShowLogForm(false)
-    setLogDate(formatDayFirstDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())))
   }
 
   if (isLoading) {
@@ -354,6 +382,15 @@ export default function Page() {
             </div>
           </header>
 
+          {error && (
+            <div role="alert" className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+              <span>{error}</span>
+              <button type="button" onClick={() => setError('')} className="shrink-0 text-xs font-semibold hover:underline">
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Top KPI Metrics Grid */}
           <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard
@@ -380,7 +417,7 @@ export default function Page() {
             <MetricCard
               label="Daily Pace"
               value={averageDailyPrimogemGain === null ? '—' : <PrimogemAmount value={formatNumber(Math.abs(averageDailyPrimogemGain))} iconClassName="size-6" />}
-              detail={averageDailyPrimogemGain === null ? 'Requires logs on different dates' : averageDailyPrimogemGain > 0 ? 'Average primogems gained per day' : averageDailyPrimogemGain < 0 ? 'Average primogems spent per day' : 'No average primogem change per day'}
+              detail={averageDailyPrimogemGain === null ? 'Requires at least 3 logs on different dates' : averageDailyPrimogemGain > 0 ? 'Average primogems gained per day' : averageDailyPrimogemGain < 0 ? 'Average primogems spent per day' : 'No average primogem change per day'}
               icon={TrendingUp}
               accent="orange"
             />
@@ -425,6 +462,7 @@ export default function Page() {
             <GoalProjectionCard
               projection={goalProjection}
               usesPersonalProfile={usesPersonalCharacterStats}
+              usesPersonalWeaponProfile={usesPersonalWeaponStats}
               capturingRadianceCounter={current.capturingRadianceCounter}
               characterGuaranteed={current.guaranteed}
               hasCharacterTarget={hasCharacterTarget}
@@ -460,7 +498,7 @@ export default function Page() {
                 <h2 className="mt-1 font-display text-xl font-bold">Accumulation Trend</h2>
               </div>
             </div>
-            {logs.length > 1 ? (
+            {activeLogs.length > 1 ? (
               <GrowthChart allPoints={chartPoints} />
             ) : (
               <EmptyPanel text="Log at least two entries to unlock your wish growth chart over time." />
@@ -481,16 +519,23 @@ export default function Page() {
                   </Link>
                 </div>
 
-                {logs.length > 0 ? (
+                {activeLogs.length > 0 ? (
                   <div className="mt-5 flex flex-col divide-y divide-border/50">
-                    {logs.slice(0, 4).map((log, index) => {
-                      const previousLog = logs[index + 1] ?? null
-                      const previousPrimogems = previousLog?.primos ?? 0
-                      const deltaPrimogems = log.primos - previousPrimogems
-                      const deltaWishes = log.wishes - (previousLog?.wishes ?? 0)
-                      const gainedPrimogems = Math.max(0, deltaPrimogems)
-                      const gainedWishes = Math.max(0, deltaWishes)
-                      const hasGains = gainedPrimogems > 0 || gainedWishes > 0
+                    {activeLogs.slice(0, 4).map((log, index) => {
+                      const previousLog = activeLogs[index + 1] ?? null
+                      const change = summarizeBalanceChange(log, previousLog)
+                      const changeLabel = change.kind === 'gain'
+                        ? 'Gained:'
+                        : change.kind === 'spend'
+                          ? 'Spent:'
+                          : change.kind === 'mixed'
+                            ? 'Changed:'
+                            : 'No change'
+                      const changeColor = change.kind === 'gain'
+                        ? 'text-accent'
+                        : change.kind === 'spend'
+                          ? 'text-destructive'
+                          : 'text-muted-foreground'
 
                       return (
                         <div key={log.id} className="flex items-center justify-between py-3 first:pt-0 last:pb-0">
@@ -509,14 +554,22 @@ export default function Page() {
                               <span className="text-xs text-muted-foreground">+</span>
                               <WishAmount value={log.wishes} className="text-xs font-semibold" iconClassName="size-3" />
                             </div>
-                            <p className="mt-1 flex items-center justify-end gap-1 text-[10px] font-medium">
-                              <span className={`${hasGains ? 'text-accent mr-1' : deltaPrimogems < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
-                                {hasGains ? 'Gained:' : deltaPrimogems < 0 ? 'Spent' : 'No change'}
-                              </span>
-                              {gainedWishes > 0 && <WishAmount value={gainedWishes} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />}
-                              {gainedPrimogems > 0 && gainedWishes > 0 && <span className="mx-1 text-muted-foreground">+</span>}
-                              {gainedPrimogems > 0 && (
-                                <PrimogemAmount value={formatNumber(gainedPrimogems)} className="text-[10px] font-medium text-muted-foreground" iconClassName="size-2.5" />
+                            <p className="mt-1 flex flex-wrap items-center justify-end gap-1 text-[10px] font-medium">
+                              <span className={changeColor}>{changeLabel}</span>
+                              {change.deltaWishes !== 0 && (
+                                <WishAmount
+                                  value={`${change.kind === 'mixed' && change.deltaWishes > 0 ? '+' : change.kind === 'spend' || change.deltaWishes < 0 ? '-' : ''}${formatNumber(Math.abs(change.deltaWishes))}`}
+                                  className="text-[10px] font-medium text-muted-foreground"
+                                  iconClassName="size-2.5"
+                                />
+                              )}
+                              {change.deltaPrimogems !== 0 && change.deltaWishes !== 0 && <span className="text-muted-foreground">·</span>}
+                              {change.deltaPrimogems !== 0 && (
+                                <PrimogemAmount
+                                  value={`${change.kind === 'mixed' && change.deltaPrimogems > 0 ? '+' : change.kind === 'spend' || change.deltaPrimogems < 0 ? '-' : ''}${formatNumber(Math.abs(change.deltaPrimogems))}`}
+                                  className="text-[10px] font-medium text-muted-foreground"
+                                  iconClassName="size-2.5"
+                                />
                               )}
                             </p>
                           </div>
@@ -594,6 +647,7 @@ export default function Page() {
         <LogForm
           onSubmit={addLog}
           onClose={() => setShowLogForm(false)}
+          isSaving={isSavingLog}
           error={logFormError}
           date={logDate}
           setDate={setLogDate}
@@ -686,7 +740,7 @@ function TargetVersionCountdown({ targetVersion }: { targetVersion: string }) {
   )
 }
 
-function GoalProjectionCard({ projection, usesPersonalProfile, capturingRadianceCounter, characterGuaranteed, hasCharacterTarget, hasWeaponTarget }: { projection: ReturnType<typeof calculateGoalProjection>; usesPersonalProfile: boolean; capturingRadianceCounter: number; characterGuaranteed: boolean; hasCharacterTarget: boolean; hasWeaponTarget: boolean }) {
+function GoalProjectionCard({ projection, usesPersonalProfile, usesPersonalWeaponProfile, capturingRadianceCounter, characterGuaranteed, hasCharacterTarget, hasWeaponTarget }: { projection: ReturnType<typeof calculateGoalProjection>; usesPersonalProfile: boolean; usesPersonalWeaponProfile: boolean; capturingRadianceCounter: number; characterGuaranteed: boolean; hasCharacterTarget: boolean; hasWeaponTarget: boolean }) {
   const percentage = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(
     projection.targetProbability
   )
@@ -741,7 +795,9 @@ function GoalProjectionCard({ projection, usesPersonalProfile, capturingRadiance
 
       {hasTargets && (
         <p className="mt-4 border-t border-border/50 pt-3 text-[11px] leading-relaxed text-muted-foreground">
-          {hasCharacterTarget ? usesPersonalProfile ? 'Uses your historical pity average and 50:50 win rate as a personal estimate; your in-game odds are unchanged.' : 'Uses the default character model.' : ''} {hasCharacterTarget && radianceDetail ? `${radianceDetail}. ` : ''}{hasCharacterTarget && hasWeaponTarget ? 'Character and weapon costs share one wish budget. ' : ''}The forecast is not a guarantee.
+          {hasCharacterTarget ? usesPersonalProfile ? 'Uses your historical character pity average and 50:50 win rate as a personal estimate; your in-game odds are unchanged.' : 'Uses the default character model.' : ''}{' '}
+          {hasWeaponTarget ? usesPersonalWeaponProfile ? 'Uses your historical weapon pity average and target success rate.' : 'Uses the default weapon model.' : ''}{' '}
+          {hasCharacterTarget && radianceDetail ? `${radianceDetail}. ` : ''}{hasCharacterTarget && hasWeaponTarget ? 'Character and weapon costs share one wish budget. ' : ''}The forecast is not a guarantee.
         </p>
       )}
     </section>
@@ -1004,6 +1060,9 @@ function GrowthChart({
               const y = 92 - ((tick - domainMin) / (domainMax - domainMin)) * 84
               return <line key={tick} x1="0" x2="100" y1={y} y2={y} stroke="var(--border)" strokeOpacity="0.55" strokeDasharray="1 1" vectorEffect="non-scaling-stroke" />
             })}
+            {positionedPoints.length === 1 && (
+              <circle cx={positionedPoints[0].x} cy={positionedPoints[0].y} r="1.1" fill="var(--accent)" vectorEffect="non-scaling-stroke" />
+            )}
             {positionedPoints.length > 1 && <polygon points={area} fill="url(#accumulation-area)" />}
             {positionedPoints.length > 1 && (
               <polyline points={line} fill="none" stroke="var(--accent)" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" vectorEffect="non-scaling-stroke" />
@@ -1052,6 +1111,7 @@ const growthRanges: Array<{ value: GrowthRange; label: string }> = [
 ]
 
 function getNiceChartStep(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return 1
   const exponent = Math.floor(Math.log10(value))
   const magnitude = 10 ** exponent
   const fraction = value / magnitude
@@ -1070,6 +1130,7 @@ function EmptyPanel({ text }: { text: string }) {
 type LogFormProps = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onClose: () => void
+  isSaving: boolean
   error: string
   date: string
   setDate: (value: string) => void
@@ -1092,6 +1153,7 @@ type LogFormProps = {
 function LogForm({
   onSubmit,
   onClose,
+  isSaving,
   error,
   date,
   setDate,
@@ -1122,7 +1184,7 @@ function LogForm({
           </label>
           <div className="field">
             <span>Game version</span>
-            <div className="flex h-10 items-center rounded-lg border border-border bg-muted/40 px-3 text-sm">{getVersionLabel(currentVersion)}</div>
+            <div className="flex h-10 items-center rounded-lg border border-border bg-muted/40 px-3 text-sm">{getVersionLabel(getEffectiveCurrentVersion())}</div>
           </div>
         </div>
 
@@ -1204,9 +1266,10 @@ function LogForm({
           </button>
           <button
             type="submit"
-            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
+            disabled={isSaving}
+            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Save Entry
+            {isSaving ? 'Saving...' : 'Save Entry'}
           </button>
         </div>
       </form>
