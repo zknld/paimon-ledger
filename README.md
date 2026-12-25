@@ -72,7 +72,7 @@ Keep both `./data` and `./backup` when upgrading or moving the installation.
 
 ### Build locally from the Dockerfile
 
-If you cannot access the published image, download or clone the project source. In the project folder, copy `.env.example` to `.env` and set `APP_PASSWORD` to a strong, private password. The `.env` file is ignored by Git; do not publish it.
+If you cannot access the published image, download or clone the project source. In `docker-compose.local.yaml`, replace `your_secure_password` with a strong, private password under `environment.APP_PASSWORD`, then build and start the image. No `.env` file is used. Do not commit or publish a real password.
 
 Stop any existing Paimon's Ledger container first, then build and start the local image from the project folder:
 

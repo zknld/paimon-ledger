@@ -6,12 +6,20 @@ Release notes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); v
 
 ## Releases
 
+### Version 2
+
 | Version | Date | Release notes |
 |:--|:--|:--|
+| [2.0.4](.changelog/2.0.4.md) | 2026-12-25 | Group releases by major version, update game schedule and version metadata, and correct local Docker setup |
 | [2.0.3](.changelog/2.0.3.md) | 2026-12-25 | Add GitHub security policy and reporting guidance |
 | [2.0.2](.changelog/2.0.2.md) | 2026-12-25 | Strengthen password verification with scrypt |
 | [2.0.1](.changelog/2.0.1.md) | 2026-12-25 | Goals layout fix and GitHub source mirror |
 | [2.0.0](.changelog/2.0.0.md) | 2026-12-25 | Shared logbook, revised forecasts, redesigned goals and navigation, and AGPL-3.0 licensing |
+
+### Version 1
+
+| Version | Date | Release notes |
+|:--|:--|:--|
 | [1.9.0](.changelog/1.9.0.md) | 2026-12-20 | Bug fixes, validation and backup safety, manifest, security headers, and clearer change summaries |
 | [1.8.9](.changelog/1.8.9.md) | 2026-11-04 | Remove vulnerable development tooling dependencies |
 | [1.8.8](.changelog/1.8.8.md) | 2026-10-31 | Fix container startup when loading SQLite |

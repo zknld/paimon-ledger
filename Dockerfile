@@ -62,7 +62,7 @@ VOLUME ["/app/data"]
 USER root
 EXPOSE 3000
 
-ARG APP_VERSION=1.9.0
+ARG APP_VERSION=2.0.4
 ENV APP_VERSION=${APP_VERSION}
 LABEL org.opencontainers.image.version=${APP_VERSION}
 
