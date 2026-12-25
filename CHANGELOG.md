@@ -8,6 +8,7 @@ Release notes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); v
 
 | Version | Date | Release notes |
 |:--|:--|:--|
+| [2.0.2](.changelog/2.0.2.md) | 2026-12-25 | Strengthen password verification with scrypt |
 | [2.0.1](.changelog/2.0.1.md) | 2026-12-25 | Goals layout fix and GitHub source mirror |
 | [2.0.0](.changelog/2.0.0.md) | 2026-12-25 | Shared logbook, revised forecasts, redesigned goals and navigation, and AGPL-3.0 licensing |
 | [1.9.0](.changelog/1.9.0.md) | 2026-12-20 | Bug fixes, validation and backup safety, manifest, security headers, and clearer change summaries |

@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -8,6 +8,12 @@ export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   : 'paimons-ledger-session'
 
 let cachedSessionSecret: Buffer | undefined
+let cachedConfiguredPasswordKey: { password: string; key: Buffer } | undefined
+const PASSWORD_KDF_SALT_CONTEXT = Buffer.from('paimons-ledger:password-kdf:v1:')
+const PASSWORD_KDF_KEY_LENGTH = 32
+const PASSWORD_KDF_COST = 1 << 14
+const PASSWORD_KDF_BLOCK_SIZE = 8
+const PASSWORD_KDF_PARALLELIZATION = 1
 
 function getSessionSecret() {
   if (cachedSessionSecret) return cachedSessionSecret
@@ -31,7 +37,7 @@ function getSessionSecret() {
 function passwordVersion() {
   const password = getConfiguredAppPassword()
   if (!password) return null
-  return createHmac('sha256', getSessionSecret()).update(`password:${password}`).digest('base64url').slice(0, 22)
+  return getConfiguredPasswordKey(password).toString('base64url').slice(0, 22)
 }
 
 export function getConfiguredAppPassword() {
@@ -49,9 +55,26 @@ function safeEqual(left: string, right: string) {
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer)
 }
 
+function derivePasswordKey(password: string) {
+  const salt = Buffer.concat([PASSWORD_KDF_SALT_CONTEXT, getSessionSecret()])
+  return scryptSync(password, salt, PASSWORD_KDF_KEY_LENGTH, {
+    N: PASSWORD_KDF_COST,
+    r: PASSWORD_KDF_BLOCK_SIZE,
+    p: PASSWORD_KDF_PARALLELIZATION,
+    maxmem: 32 * 1024 * 1024,
+  })
+}
+
+function getConfiguredPasswordKey(password: string) {
+  if (cachedConfiguredPasswordKey?.password === password) return cachedConfiguredPasswordKey.key
+  const key = derivePasswordKey(password)
+  cachedConfiguredPasswordKey = { password, key }
+  return key
+}
+
 export function verifyAppPassword(candidate: string, configuredPassword: string) {
-  const candidateDigest = createHmac('sha256', getSessionSecret()).update(`password:${candidate}`).digest()
-  const expectedDigest = createHmac('sha256', getSessionSecret()).update(`password:${configuredPassword}`).digest()
+  const candidateDigest = derivePasswordKey(candidate)
+  const expectedDigest = getConfiguredPasswordKey(configuredPassword)
   return timingSafeEqual(candidateDigest, expectedDigest)
 }
 
