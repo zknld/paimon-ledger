@@ -570,11 +570,11 @@ export default function GoalsPage() {
             </button>
           </section>
         ) : (
-          <div className="mt-7 grid gap-6 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.55fr)]">
+          <div className="mt-7 grid min-w-0 gap-6 2xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.55fr)]">
             {/* ============================================================
                 1 · YOUR GOALS (Clean selection list)
             ============================================================ */}
-            <section aria-labelledby="goals-list-heading" className="flex flex-col gap-3">
+            <section aria-labelledby="goals-list-heading" className="flex min-w-0 flex-col gap-3">
               <div className="flex items-center justify-between">
                 <h2 id="goals-list-heading" className="eyebrow">1 · Your Goals</h2>
                 <span className="text-xs text-muted-foreground">{counts.all} total</span>
@@ -644,7 +644,7 @@ export default function GoalsPage() {
               <section
                 ref={detailPanelRef}
                 aria-labelledby="selected-goal-heading"
-                className="flex flex-col gap-3 scroll-mt-6"
+                className="flex min-w-0 flex-col gap-3 scroll-mt-6"
               >
                 <div className="flex items-center justify-between">
                   <h2 id="selected-goal-heading" className="eyebrow">2 · Selected Goal</h2>
