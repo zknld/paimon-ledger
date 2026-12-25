@@ -29,7 +29,6 @@ function createDatabase() {
     );
     CREATE TABLE daily_logs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
       log_date TEXT NOT NULL,
       game_version TEXT NOT NULL,
       primogems INTEGER NOT NULL,
@@ -42,8 +41,7 @@ function createDatabase() {
       weapon_path_name TEXT,
       lightrace_pity INTEGER NOT NULL DEFAULT 0,
       lightrace_fate_points INTEGER NOT NULL DEFAULT 0,
-      lightrace_path_name TEXT,
-      UNIQUE (goal_id, log_date)
+      lightrace_path_name TEXT
     );
     INSERT INTO goals (name, target_wishes, target_character_copies, status) VALUES ('Existing', 100, 1, 'active');
     CREATE TABLE user_settings (
@@ -95,7 +93,7 @@ function validBackup(name = 'Restored') {
   }
 }
 
-test('replaces goals and restores linked characters and logs', () => {
+test('replaces goals and restores shared characters and logbook entries', () => {
   const database = createDatabase()
 
   try {
@@ -113,7 +111,7 @@ test('replaces goals and restores linked characters and logs', () => {
 test('imports legacy Capturing Radiance guarantees as counter three', () => {
   const database = createDatabase()
   const backup = validBackup() as BackupPayload
-  const legacyLog = backup.goals?.[0]?.logs[0]
+  const legacyLog = backup.goals?.[0]?.logs?.[0]
   assert.ok(legacyLog)
   delete legacyLog.capturingRadianceCounter
   legacyLog.capturingRadianceGuaranteed = 1
@@ -121,6 +119,22 @@ test('imports legacy Capturing Radiance guarantees as counter three', () => {
   try {
     importBackup(database, backup)
     assert.deepEqual(database.prepare('SELECT capturing_radiance_counter AS counter FROM daily_logs').all(), [{ counter: 3 }])
+  } finally {
+    database.close()
+  }
+})
+
+test('imports the zero Capturing Radiance state', () => {
+  const database = createDatabase()
+  const backup = validBackup() as BackupPayload
+  const log = backup.goals?.[0]?.logs?.[0]
+  assert.ok(log)
+  log.capturingRadianceCounter = 0
+
+  try {
+    assert.equal(importBackup(database, backup), 1)
+    const row = database.prepare('SELECT capturing_radiance_counter AS counter FROM daily_logs').get() as { counter: number } | undefined
+    assert.equal(row?.counter, 0)
   } finally {
     database.close()
   }
@@ -169,6 +183,7 @@ test('restores optional custom profile data from a backup settings block', () =>
 
 test('saves settings-only payloads without deleting existing goals', () => {
   const database = createDatabase()
+  database.prepare("INSERT INTO daily_logs (log_date, game_version, primogems, direct_wishes, pity, guaranteed, capturing_radiance_guaranteed) VALUES ('2026-09-20', '7.1 phase 1', 160, 1, 0, 0, 0)").run()
 
   try {
     assert.equal(importBackup(database, {
@@ -179,6 +194,7 @@ test('saves settings-only payloads without deleting existing goals', () => {
       goals: [],
     }), 0)
     assert.deepEqual(database.prepare('SELECT name FROM goals').all(), [{ name: 'Existing' }])
+    assert.deepEqual(database.prepare('SELECT log_date FROM daily_logs').all(), [{ log_date: '2026-09-20' }])
     assert.deepEqual(database.prepare('SELECT profile_source AS profileSource FROM user_settings').all(), [{ profileSource: 'manual' }])
   } finally {
     database.close()
@@ -251,6 +267,32 @@ test('preserves existing profile settings when restoring a backup without a sett
       profileSource: 'manual',
       characterStats: '{"pityAverage":60}',
     })
+  } finally {
+    database.close()
+  }
+})
+
+test('restores shared logbook entries without goals and keeps them when a goal is deleted', () => {
+  const database = createDatabase()
+
+  try {
+    const backup = {
+      goals: [{
+        name: 'Restored',
+        targetWishes: 100,
+        targetCharacterCopies: 1,
+        targetVersion: null,
+        status: 'active',
+        characters: [],
+      }],
+      logs: [{ date: '2026-09-24', version: '7.1 phase 1', primos: 160, wishes: 1, pity: 20, guaranteed: 1 }],
+    }
+
+    assert.equal(importBackup(database, backup), 1)
+    database.prepare("DELETE FROM goals WHERE name = 'Restored'").run()
+    assert.deepEqual(database.prepare('SELECT log_date, primogems FROM daily_logs').all(), [
+      { log_date: '2026-09-24', primogems: 160 },
+    ])
   } finally {
     database.close()
   }

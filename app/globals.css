@@ -21,6 +21,7 @@
   --color-accent-secondary: var(--accent-secondary);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-sidebar: var(--sidebar);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -437,13 +438,13 @@ body {
   transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
 }
 
-.app-dialog .sticky.bottom-0 button[type='button']:not([data-dialog-primary='true']) {
+.app-dialog .sticky.bottom-0 button[type='button']:not([data-dialog-primary='true']):not([data-dialog-danger='true']) {
   border-color: var(--border);
   background: var(--secondary);
   color: var(--secondary-foreground);
 }
 
-.app-dialog .sticky.bottom-0 button[type='button']:not([data-dialog-primary='true']):hover {
+.app-dialog .sticky.bottom-0 button[type='button']:not([data-dialog-primary='true']):not([data-dialog-danger='true']):hover {
   background: color-mix(in srgb, var(--secondary) 78%, var(--accent));
 }
 
@@ -456,6 +457,16 @@ body {
 .app-dialog .sticky.bottom-0 button[type='submit']:hover,
 .app-dialog .sticky.bottom-0 button[data-dialog-primary='true']:hover {
   background: color-mix(in srgb, var(--primary) 86%, white);
+}
+
+.app-dialog .sticky.bottom-0 button[data-dialog-danger='true'] {
+  border-color: var(--destructive);
+  background: var(--destructive);
+  color: #ffffff;
+}
+
+.app-dialog .sticky.bottom-0 button[data-dialog-danger='true']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--destructive) 88%, black);
 }
 
 .app-dialog .sticky.bottom-0 button:disabled {

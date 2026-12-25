@@ -1,31 +1,8 @@
 import { NextResponse } from 'next/server'
 import db from '@/lib/db'
-import { getGoalCharacterCopies, replaceGoalCharacters, syncGoalCharacterCopies, type GoalCharacterInput } from '@/lib/goal-characters'
-import { getCharacterCopiesRequired } from '@/lib/calculations'
+import { getGoalCharacterCopies, parseGoalCharacters, replaceGoalCharacters, syncGoalCharacterCopies, type GoalCharacterInput } from '@/lib/goal-characters'
 
 export const runtime = 'nodejs'
-
-function parseCharacters(value: unknown): GoalCharacterInput[] | null {
-  if (!Array.isArray(value)) return null
-
-  const characters: GoalCharacterInput[] = []
-  for (const character of value) {
-    if (typeof character !== 'object' || character === null) return null
-    const item = character as Record<string, unknown>
-    const name = typeof item.name === 'string' ? item.name.trim() : ''
-    const constellations = Number(item.constellations ?? 0)
-    const currentConstellations = item.currentConstellations == null ? null : Number(item.currentConstellations)
-    const releaseVersion = typeof item.releaseVersion === 'string' ? item.releaseVersion.trim() || null : null
-    if (!name || !Number.isInteger(constellations) || constellations < 0 || constellations > 6 || (currentConstellations !== null && (!Number.isInteger(currentConstellations) || currentConstellations < 0 || currentConstellations > 6))) return null
-    characters.push({ name, constellations, currentConstellations, releaseVersion })
-  }
-
-  return characters
-}
-
-function getCharacterCopies(characters: GoalCharacterInput[]) {
-  return characters.reduce((total, character) => total + getCharacterCopiesRequired(character.constellations, character.currentConstellations), 0)
-}
 
 function getGoal(id: number) {
   const goal = db.prepare(`
@@ -73,8 +50,8 @@ export async function POST(request: Request) {
   const targetLightraceCopies = Number(body?.targetLightraceCopies ?? 0)
   const targetLightraceName = typeof body?.targetLightraceName === 'string' ? body.targetLightraceName.trim() || null : null
   const targetVersion = typeof body?.targetVersion === 'string' ? body.targetVersion.trim() : null
-  const validCharacters = body?.characters === undefined ? [] : parseCharacters(body.characters)
-  const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getCharacterCopies(validCharacters) : undefined)
+  const validCharacters = body?.characters === undefined ? [] : parseGoalCharacters(body.characters)
+  const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getGoalCharacterCopies(validCharacters) : undefined)
 
   if (!name || !Number.isInteger(targetWishes) || targetWishes <= 0 || targetCharacterCopies === undefined || !Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0 || !Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0 || !Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0 || !validCharacters) {
     return NextResponse.json({ error: 'The goal needs a name and a valid wish target.' }, { status: 400 })
@@ -117,6 +94,10 @@ export async function PATCH(request: Request) {
 
   const body = await request.json().catch(() => ({})) as Record<string, unknown>
   const isActivation = Object.keys(body).length === 0
+  const hasStatus = Object.prototype.hasOwnProperty.call(body, 'status')
+  const requestedStatus = hasStatus && typeof body.status === 'string' ? body.status : undefined
+  const validStatuses = ['active', 'archived', 'completed'] as const
+  const isValidStatus = requestedStatus !== undefined && validStatuses.includes(requestedStatus as typeof validStatuses[number])
   const hasName = Object.prototype.hasOwnProperty.call(body, 'name')
   const name = hasName ? (typeof body.name === 'string' ? body.name.trim() : '') : undefined
   const targetWishes = body.targetWishes === undefined ? undefined : Number(body.targetWishes)
@@ -125,22 +106,30 @@ export async function PATCH(request: Request) {
   const targetLightraceCopies = body.targetLightraceCopies === undefined ? undefined : Number(body.targetLightraceCopies)
   const targetLightraceName = body.targetLightraceName === undefined ? undefined : typeof body.targetLightraceName === 'string' ? body.targetLightraceName.trim() || null : null
   const hasCharacters = Object.prototype.hasOwnProperty.call(body, 'characters')
-  const validCharacters = hasCharacters ? parseCharacters(body.characters) : undefined
+  const validCharacters = hasCharacters ? parseGoalCharacters(body.characters) : undefined
   const requestedCharacterCopies = body.targetCharacterCopies === undefined ? undefined : Number(body.targetCharacterCopies)
-  const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getCharacterCopies(validCharacters) : undefined)
+  const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getGoalCharacterCopies(validCharacters) : undefined)
   const targetVersion = body.targetVersion === null ? null : typeof body.targetVersion === 'string' ? body.targetVersion.trim() || null : undefined
 
-  if (!isActivation && ((hasName && !name) || (targetWishes !== undefined && (!Number.isInteger(targetWishes) || targetWishes <= 0)) || (targetCharacterCopies !== undefined && (!Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0)) || (targetWeaponCopies !== undefined && (!Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0)) || (targetLightraceCopies !== undefined && (!Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0)) || (hasCharacters && !validCharacters))) {
+  if (!isActivation && ((hasStatus && !isValidStatus) || (hasName && !name) || (targetWishes !== undefined && (!Number.isInteger(targetWishes) || targetWishes <= 0)) || (targetCharacterCopies !== undefined && (!Number.isInteger(targetCharacterCopies) || targetCharacterCopies < 0)) || (targetWeaponCopies !== undefined && (!Number.isInteger(targetWeaponCopies) || targetWeaponCopies < 0)) || (targetLightraceCopies !== undefined && (!Number.isInteger(targetLightraceCopies) || targetLightraceCopies < 0)) || (hasCharacters && !validCharacters))) {
     return NextResponse.json({ error: 'The goal contains invalid data.' }, { status: 400 })
   }
 
   let validationError: string | null = null
   const goal = db.transaction(() => {
-    if (isActivation) {
+    if (isActivation || requestedStatus === 'active') {
       const existing = db.prepare('SELECT id FROM goals WHERE id = ?').get(goalId)
       if (!existing) return undefined
-      db.prepare("UPDATE goals SET status = 'archived' WHERE status = 'active'").run()
-      db.prepare("UPDATE goals SET status = 'active' WHERE id = ?").run(goalId)
+      db.prepare("UPDATE goals SET status = 'archived' WHERE status = 'active' AND id != ?").run(goalId)
+      db.prepare("UPDATE goals SET status = 'active', completed_at = NULL WHERE id = ?").run(goalId)
+    } else if (hasStatus && isValidStatus && Object.keys(body).length === 1) {
+      const existing = db.prepare('SELECT id FROM goals WHERE id = ?').get(goalId)
+      if (!existing) return undefined
+      if (requestedStatus === 'completed') {
+        db.prepare("UPDATE goals SET status = 'completed', completed_at = CURRENT_TIMESTAMP WHERE id = ?").run(goalId)
+      } else {
+        db.prepare("UPDATE goals SET status = ?, completed_at = NULL WHERE id = ?").run(requestedStatus, goalId)
+      }
     } else {
       const current = db.prepare('SELECT name, target_wishes AS targetWishes, target_character_copies AS targetCharacterCopies, target_weapon_copies AS targetWeaponCopies, target_weapon_name AS targetWeaponName, target_lightrace_copies AS targetLightraceCopies, target_lightrace_name AS targetLightraceName, target_version AS targetVersion FROM goals WHERE id = ?').get(goalId) as { name: string; targetWishes: number; targetCharacterCopies: number; targetWeaponCopies: number; targetWeaponName: string | null; targetLightraceCopies: number; targetLightraceName: string | null; targetVersion: string | null } | undefined
       if (!current) return undefined

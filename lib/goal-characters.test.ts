@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import Database from 'better-sqlite3'
-import { replaceGoalCharacters, type GoalCharacterInput } from './goal-characters.ts'
+import { getGoalCharacterCopies, parseGoalCharacters, replaceGoalCharacters, type GoalCharacterInput } from './goal-characters.ts'
+
+test('keeps an empty current constellation distinct from C0 when parsing goal characters', () => {
+  const characters = parseGoalCharacters([
+    { name: 'Not owned', currentConstellations: '', constellations: '1', releaseVersion: '' },
+    { name: 'C0 owned', currentConstellations: '0', constellations: '1', releaseVersion: '' },
+  ])
+
+  assert.deepEqual(characters?.map((character) => character.currentConstellations), [null, 0])
+  assert.equal(getGoalCharacterCopies(characters ?? []), 3)
+})
 
 test('replaces a goal character list transactionally', () => {
   const database = new Database(':memory:')

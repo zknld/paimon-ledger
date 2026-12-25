@@ -14,7 +14,9 @@ import {
   Flag,
   LayoutDashboard,
   ListChecks,
+  Menu,
   Settings,
+  X,
 } from 'lucide-react'
 
 type SidebarView = 'dashboard' | 'logs' | 'goals' | 'versions' | 'settings'
@@ -28,7 +30,6 @@ type Goal = {
 }
 
 type Log = {
-  goalId: number
   primos: number
   wishes: number
 }
@@ -108,7 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           : 'dashboard'
 
   return (
-    <div className="flex min-h-screen w-full pb-24 lg:pb-0">
+    <div className="flex min-h-screen w-full flex-col lg:flex-row">
       <Sidebar activeView={activeView} />
       <div key={pathname} className={`min-w-0 flex-1 ${shouldAnimatePage ? 'route-page-enter' : ''}`}>
         <DashboardReadyContext.Provider value={notifyDashboardReady}>{children}</DashboardReadyContext.Provider>
@@ -124,6 +125,8 @@ type SidebarProps = {
 
 export function Sidebar({ activeView }: SidebarProps) {
   const [sidebarData, setSidebarData] = useState<{ goals: Goal[]; logs: Log[]; loaded: boolean }>({ goals: [], logs: [], loaded: false })
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false)
+  const sidebarSnapshotRef = useRef<string>('')
   const [appVersion, setAppVersion] = useState('dev')
   const [availableUpdate, setAvailableUpdate] = useState<{ version: string; url: string } | null>(null)
 
@@ -135,9 +138,14 @@ export function Sidebar({ activeView }: SidebarProps) {
       const currentRequestId = ++requestId
       try {
         const [goals, logs] = await Promise.all([fetchJson<Goal[]>('/api/goals'), fetchJson<Log[]>('/api/logs')])
-        if (isMounted && currentRequestId === requestId) setSidebarData({ goals, logs, loaded: true })
+        if (!isMounted || currentRequestId !== requestId) return
+        const nextSnapshot = JSON.stringify([goals, logs])
+        if (nextSnapshot === sidebarSnapshotRef.current) return
+        sidebarSnapshotRef.current = nextSnapshot
+        setSidebarData({ goals, logs, loaded: true })
       } catch {
-        if (isMounted && currentRequestId === requestId) setSidebarData((current) => ({ ...current, loaded: true }))
+        if (!isMounted || currentRequestId !== requestId) return
+        setSidebarData((current) => (current.loaded ? current : { ...current, loaded: true }))
       }
     }
 
@@ -169,79 +177,168 @@ export function Sidebar({ activeView }: SidebarProps) {
     }
   }, [])
 
-  const activeGoal = sidebarData.goals.find((goal) => goal.status === 'active') ?? sidebarData.goals[0]
-  const currentLog = activeGoal ? sidebarData.logs.find((log) => log.goalId === activeGoal.id) : undefined
+  useEffect(() => {
+    if (!isMobileSidebarOpen) return
+
+    const previousOverflow = document.body.style.overflow
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMobileSidebarOpen(false)
+    }
+
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [isMobileSidebarOpen])
+
+  const activeGoal = sidebarData.goals.find((goal) => goal.status === 'active') ?? null
+  const currentLog = sidebarData.logs[0]
   const availableWishes = Math.floor((currentLog?.primos ?? 0) / 160) + (currentLog?.wishes ?? 0)
-  const goalProgress = activeGoal ? Math.min(100, Math.round((availableWishes / activeGoal.targetWishes) * 100)) : 0
+  const goalProgress = activeGoal && activeGoal.targetWishes > 0
+    ? Math.min(100, Math.round((availableWishes / activeGoal.targetWishes) * 100))
+    : 0
 
   return (
     <>
-      <aside className="sidebar-shell sticky top-0 hidden h-screen w-[297px] shrink-0 self-start overflow-y-auto border-r border-border/70 bg-sidebar px-5 pt-12 pb-7 lg:flex lg:flex-col">
-      <div className="flex items-center gap-3 px-2">
-        <Image src="/assets/wish.png" alt="" aria-hidden="true" width={48} height={48} className="size-12 shrink-0 object-contain" />
-        <div className="min-w-0">
-          <p className="whitespace-nowrap font-display text-lg font-semibold leading-none tracking-tight">
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/70 bg-sidebar/95 px-4 backdrop-blur lg:hidden">
+        <button
+          type="button"
+          aria-label={isMobileSidebarOpen ? 'Close navigation' : 'Open navigation'}
+          aria-expanded={isMobileSidebarOpen}
+          aria-controls="mobile-sidebar"
+          onClick={() => setIsMobileSidebarOpen((isOpen) => !isOpen)}
+          className="icon-button size-10 shrink-0"
+        >
+          {isMobileSidebarOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+        </button>
+        <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5">
+          <Image src="/assets/wish.png" alt="" aria-hidden="true" width={34} height={34} className="size-8.5 shrink-0 object-contain" />
+          <span className="truncate font-display text-sm font-semibold">
             Paimon's <span className="text-accent">Ledger</span>
-          </p>
-          <p className="mt-2 whitespace-nowrap text-[10px] uppercase leading-relaxed tracking-[0.18em] text-muted-foreground">Wish savings planner</p>
+          </span>
+        </Link>
+      </header>
+
+      {isMobileSidebarOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px] lg:hidden"
+        />
+      )}
+      <aside
+        id="mobile-sidebar"
+        aria-label="Main navigation"
+        className={`sidebar-shell fixed inset-y-0 left-0 z-50 flex h-screen w-[280px] max-w-[85vw] shrink-0 flex-col overflow-y-auto border-r border-border/70 bg-sidebar px-5 pt-6 pb-6 shadow-2xl transition-transform duration-200 lg:sticky lg:inset-y-auto lg:top-0 lg:z-auto lg:translate-x-0 lg:visible lg:shadow-none lg:pt-10 ${
+          isMobileSidebarOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'
+        }`}
+      >
+        <div className="mb-8 flex items-center justify-between gap-3">
+          <Link href="/dashboard" onClick={() => setIsMobileSidebarOpen(false)} className="flex min-w-0 items-center gap-3 rounded-xl px-2 py-1 transition-colors hover:bg-card/60">
+            <Image src="/assets/wish.png" alt="" aria-hidden="true" width={44} height={44} className="size-11 shrink-0 object-contain" />
+            <div className="min-w-0">
+              <p className="whitespace-nowrap font-display text-base font-semibold leading-none tracking-tight lg:text-lg">
+                Paimon's <span className="text-accent">Ledger</span>
+              </p>
+              <p className="mt-1.5 whitespace-nowrap text-[10px] uppercase leading-relaxed tracking-[0.18em] text-muted-foreground">Wish savings planner</p>
+            </div>
+          </Link>
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setIsMobileSidebarOpen(false)}
+            className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground lg:hidden"
+          >
+            <X className="size-4.5" />
+          </button>
         </div>
-      </div>
 
-      <nav className="mt-14 flex flex-col gap-3" aria-label="Main navigation">
-        <SidebarLink href="/dashboard" active={activeView === 'dashboard'} icon={LayoutDashboard}>
-          Dashboard
-        </SidebarLink>
-        <SidebarLink href="/versions" active={activeView === 'versions'} icon={CalendarDays}>
-          Versions
-        </SidebarLink>
-        <SidebarLink href="/logs" active={activeView === 'logs'} icon={ListChecks} count={sidebarData.logs.length}>
-          Logbook
-        </SidebarLink>
-        <SidebarLink href="/goals" active={activeView === 'goals'} icon={Flag}>
-          Goals
-        </SidebarLink>
-      </nav>
+        <nav className="flex flex-col gap-1.5 lg:mt-10" aria-label="Workspace">
+          <p className="eyebrow mb-1 px-4">Workspace</p>
+          <SidebarLink href="/dashboard" active={activeView === 'dashboard'} icon={LayoutDashboard} onClick={() => setIsMobileSidebarOpen(false)}>
+            Dashboard
+          </SidebarLink>
+          <SidebarLink href="/goals" active={activeView === 'goals'} icon={Flag} onClick={() => setIsMobileSidebarOpen(false)}>
+            Goals
+          </SidebarLink>
+          <SidebarLink href="/logs" active={activeView === 'logs'} icon={ListChecks} count={sidebarData.logs.length} onClick={() => setIsMobileSidebarOpen(false)}>
+            Logbook
+          </SidebarLink>
+          <SidebarLink href="/versions" active={activeView === 'versions'} icon={CalendarDays} onClick={() => setIsMobileSidebarOpen(false)}>
+            Versions
+          </SidebarLink>
 
-      <div className="mt-auto rounded-2xl border border-border bg-card p-5">
-        <div className="mb-4 flex items-center gap-2 text-sm font-medium">
-          <Flag className="size-4 text-accent" />
-          Current goal
-        </div>
-        {activeGoal ? <><p className="truncate text-base font-semibold">{activeGoal.name}</p><p className="mt-1 text-sm text-muted-foreground"><WishAmount value={activeGoal.targetWishes} iconClassName="size-4" gapClassName="gap-1" />{activeGoal.targetVersion ? ` · ${activeGoal.targetVersion}` : ''}</p><div className="mt-5 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${goalProgress}%` }} /></div><p className="mt-2 text-xs text-muted-foreground">{goalProgress}% complete</p></> : <p className="text-sm leading-relaxed text-muted-foreground">{sidebarData.loaded ? 'You have not created a goal yet.' : 'Loading your goal...'}</p>}
-      </div>
+          <p className="eyebrow mt-5 mb-1 px-4">System</p>
+          <SidebarLink href="/settings" active={activeView === 'settings'} icon={Settings} onClick={() => setIsMobileSidebarOpen(false)}>
+            Settings
+          </SidebarLink>
+        </nav>
 
-      <div className="mt-6 border-t border-border/70 px-4 pt-4 text-xs text-muted-foreground">
-        <div className="flex h-8 items-center justify-between">
-          {appVersion === 'dev' ? (
-            <span className="flex h-full min-w-0 flex-1 items-center">Version {appVersion}</span>
+        <Link
+          href="/goals"
+          onClick={() => setIsMobileSidebarOpen(false)}
+          className="group mt-auto rounded-2xl border border-border bg-card p-4 transition-colors hover:border-accent/40 hover:bg-card/90"
+        >
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <Flag className="size-3.5 text-accent" />
+              Active goal
+            </span>
+            {activeGoal && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                <span className="size-1.5 rounded-full bg-emerald-400" />
+                Active
+              </span>
+            )}
+          </div>
+          {activeGoal ? (
+            <>
+              <p className="truncate text-sm font-semibold text-foreground">{activeGoal.name}</p>
+              <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                <span>{new Intl.NumberFormat('en-US').format(availableWishes)}</span>
+                <span>/</span>
+                <WishAmount value={activeGoal.targetWishes} iconClassName="size-3.5" gapClassName="gap-1" />
+                {activeGoal.targetVersion ? <span>· v{activeGoal.targetVersion}</span> : null}
+              </p>
+              <div className="mt-3.5 h-2 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${goalProgress}%` }} />
+              </div>
+              <p className="mt-1.5 text-[11px] font-medium text-muted-foreground">{goalProgress}% of target saved</p>
+            </>
           ) : (
-            <a href={`https://git.sparklebox.net/sparkle/paimon-ledger/releases/tag/${encodeURIComponent(appVersion)}`} target="_blank" rel="noreferrer" className="flex h-full min-w-0 flex-1 items-center transition-colors hover:text-foreground">
-              Version {appVersion}
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {sidebarData.loaded ? 'No active goal yet. Click to create or activate one.' : 'Loading your goal...'}
+            </p>
+          )}
+        </Link>
+
+        <div className="mt-5 border-t border-border/70 px-2 pt-3 text-xs text-muted-foreground">
+          <div className="flex h-7 items-center justify-between gap-2">
+            {appVersion === 'dev' ? (
+              <span className="min-w-0 truncate">Version {appVersion}</span>
+            ) : (
+              <a href={`https://git.sparklebox.net/sparkle/paimon-ledger/releases/tag/${encodeURIComponent(appVersion)}`} target="_blank" rel="noreferrer" className="min-w-0 truncate transition-colors hover:text-foreground">
+                Version {appVersion}
+              </a>
+            )}
+            <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noreferrer" aria-label="Open repository" title="Open repository" className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
+              <ExternalLink className="size-3.5" />
+            </a>
+          </div>
+          {availableUpdate && (
+            <a href={availableUpdate.url} target="_blank" rel="noreferrer" aria-label={`Update available: ${availableUpdate.version}`} className="mt-1 flex h-7 items-center gap-2 font-medium text-accent transition-colors hover:text-foreground">
+              <ArrowUpCircle className="size-3.5 shrink-0" />
+              <span>Update · {availableUpdate.version}</span>
             </a>
           )}
-          <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noreferrer" aria-label="Open repository" title="Open repository" className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
-            <ExternalLink className="size-3.5" />
-          </a>
+          <p className="mt-1 text-[11px] text-muted-foreground/80">
+            By <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noreferrer" className="transition-colors hover:text-foreground">sparkle</a>
+          </p>
         </div>
-        {availableUpdate && <a href={availableUpdate.url} target="_blank" rel="noreferrer" aria-label={`Update available: ${availableUpdate.version}`} className="mt-1.5 flex h-8 items-center gap-2 font-medium text-accent transition-colors hover:text-foreground">
-          <ArrowUpCircle className="size-3.5 shrink-0" />
-          <span>Update available · {availableUpdate.version}</span>
-        </a>}
-        <div className="mt-1.5 flex h-8 items-center justify-between">
-          <p>By <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noreferrer" className="transition-colors hover:text-foreground">sparkle</a></p>
-          <Link href="/settings" aria-label="Settings" title="Settings" aria-current={activeView === 'settings' ? 'page' : undefined} className={`grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground ${activeView === 'settings' ? 'bg-card text-foreground' : ''}`}>
-            <Settings className="size-3.5" />
-          </Link>
-        </div>
-      </div>
       </aside>
-      <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 border-t border-border/80 bg-card/95 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] shadow-[0_-4px_16px_rgba(32,33,36,0.08)] backdrop-blur lg:hidden" aria-label="Mobile navigation">
-        <MobileNavLink href="/dashboard" active={activeView === 'dashboard'} icon={LayoutDashboard}>Dashboard</MobileNavLink>
-        <MobileNavLink href="/versions" active={activeView === 'versions'} icon={CalendarDays}>Versions</MobileNavLink>
-        <MobileNavLink href="/logs" active={activeView === 'logs'} icon={ListChecks}>Logbook</MobileNavLink>
-        <MobileNavLink href="/goals" active={activeView === 'goals'} icon={Flag}>Goals</MobileNavLink>
-        <MobileNavLink href="/settings" active={activeView === 'settings'} icon={Settings}>Settings</MobileNavLink>
-      </nav>
     </>
   )
 }
@@ -251,28 +348,16 @@ type SidebarLinkProps = {
   active: boolean
   icon: typeof LayoutDashboard
   count?: number
+  onClick?: () => void
   children: React.ReactNode
 }
 
-function SidebarLink({ href, active, icon: Icon, count, children }: SidebarLinkProps) {
+function SidebarLink({ href, active, icon: Icon, count, onClick, children }: SidebarLinkProps) {
   return (
-    <Link href={href} aria-current={active ? 'page' : undefined} className={`nav-item ${active ? 'nav-item-active' : ''}`}>
-      <Icon className="size-5" />
-      {children}
-      {count !== undefined ? <span className="ml-auto rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">{count}</span> : null}
-    </Link>
-  )
-}
-
-function MobileNavLink({ href, active, icon: Icon, children }: Omit<SidebarLinkProps, 'count'>) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? 'page' : undefined}
-      className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-[10px] font-medium leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${active ? 'text-accent' : 'text-muted-foreground hover:text-foreground'}`}
-    >
-      <Icon className="size-5" />
-      <span className="truncate">{children}</span>
+    <Link href={href} onClick={onClick} aria-current={active ? 'page' : undefined} className={`nav-item py-3 text-sm ${active ? 'nav-item-active text-foreground ring-1 ring-accent/25' : ''}`}>
+      <Icon className={`size-4.5 shrink-0 ${active ? 'text-accent' : ''}`} />
+      <span>{children}</span>
+      {count !== undefined ? <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-medium ${active ? 'bg-accent/15 text-accent' : 'bg-muted text-muted-foreground'}`}>{count}</span> : null}
     </Link>
   )
 }

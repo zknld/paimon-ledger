@@ -1,5 +1,7 @@
 .git
 .gitignore
+.github
+.forgejo
 .next
 *.tsbuildinfo
 node_modules
@@ -14,8 +16,14 @@ coverage
 npm-debug.log*
 pnpm-debug.log*
 data
+backup
 private
 .env
 .env.*
 *.ENV
 !SPARKLE.ENV
+*.md
+docker-compose*.yaml
+docker-compose*.yml
+Dockerfile*
+.dockerignore

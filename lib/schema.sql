@@ -29,7 +29,6 @@ CREATE INDEX IF NOT EXISTS idx_goal_characters_goal ON goal_characters(goal_id);
 
 CREATE TABLE IF NOT EXISTS daily_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
   log_date TEXT NOT NULL,
   game_version TEXT NOT NULL,
   primogems INTEGER NOT NULL CHECK (primogems >= 0),
@@ -37,17 +36,16 @@ CREATE TABLE IF NOT EXISTS daily_logs (
   pity INTEGER NOT NULL CHECK (pity BETWEEN 0 AND 89),
   guaranteed INTEGER NOT NULL DEFAULT 0 CHECK (guaranteed IN (0, 1)),
   capturing_radiance_guaranteed INTEGER NOT NULL DEFAULT 0 CHECK (capturing_radiance_guaranteed IN (0, 1)),
-  capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 1 AND 3),
+  capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 0 AND 3),
   weapon_pity INTEGER NOT NULL DEFAULT 0 CHECK (weapon_pity BETWEEN 0 AND 79),
   fate_points INTEGER NOT NULL DEFAULT 0 CHECK (fate_points IN (0, 1)),
   weapon_path_name TEXT,
   lightrace_pity INTEGER NOT NULL DEFAULT 0 CHECK (lightrace_pity BETWEEN 0 AND 89),
   lightrace_fate_points INTEGER NOT NULL DEFAULT 0 CHECK (lightrace_fate_points IN (0, 1)),
   lightrace_path_name TEXT,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE(goal_id, log_date)
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS idx_daily_logs_goal_date ON daily_logs(goal_id, log_date DESC);
+CREATE INDEX IF NOT EXISTS idx_daily_logs_date ON daily_logs(log_date DESC);
 CREATE INDEX IF NOT EXISTS idx_daily_logs_version ON daily_logs(game_version);
 
 CREATE TABLE IF NOT EXISTS user_settings (
@@ -73,7 +71,7 @@ CREATE TABLE IF NOT EXISTS auth_login_attempts (
 );
 
 CREATE VIEW IF NOT EXISTS daily_log_metrics AS
-SELECT id, goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed,
+SELECT id, log_date, game_version, primogems, direct_wishes, pity, guaranteed,
   CAST(primogems / 160 AS INTEGER) AS primogem_wishes,
   direct_wishes + CAST(primogems / 160 AS INTEGER) AS total_wishes,
   direct_wishes + CAST(primogems / 160 AS INTEGER) + pity AS effective_capacity

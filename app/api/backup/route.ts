@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import db from '@/lib/db'
-import { BackupImportError, importBackup, type BackupGoal } from '@/lib/backup-import'
+import { BackupImportError, importBackup, type BackupGoal, type BackupLog } from '@/lib/backup-import'
 
 export const runtime = 'nodejs'
 
@@ -25,6 +25,17 @@ function readBackup() {
     FROM goals
     ORDER BY id
   `).all() as Array<BackupGoal & { id: number }>
+  const logs = db.prepare(`
+    SELECT log_date AS date, game_version AS version, primogems AS primos,
+      direct_wishes AS wishes, pity, guaranteed,
+      capturing_radiance_counter AS capturingRadianceCounter,
+      weapon_pity AS weaponPity, fate_points AS fatePoints,
+      weapon_path_name AS weaponPathName,
+      lightrace_pity AS lightracePity, lightrace_fate_points AS lightraceFatePoints,
+      lightrace_path_name AS lightracePathName
+    FROM daily_logs
+    ORDER BY log_date, id
+  `).all() as BackupLog[]
 
   const settingsRow = db.prepare(`
     SELECT profile_source AS profileSource,
@@ -46,9 +57,10 @@ function readBackup() {
 
   return {
     format: 'primometa.backup',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     settings,
+    logs,
     goals: goals.map(({ id, ...goal }) => ({
       ...goal,
       characters: db.prepare(`
@@ -57,18 +69,6 @@ function readBackup() {
         FROM goal_characters
         WHERE goal_id = ?
         ORDER BY id
-      `).all(id),
-      logs: db.prepare(`
-        SELECT log_date AS date, game_version AS version, primogems AS primos,
-          direct_wishes AS wishes, pity, guaranteed,
-          capturing_radiance_counter AS capturingRadianceCounter,
-          weapon_pity AS weaponPity, fate_points AS fatePoints,
-          weapon_path_name AS weaponPathName,
-          lightrace_pity AS lightracePity, lightrace_fate_points AS lightraceFatePoints,
-          lightrace_path_name AS lightracePathName
-        FROM daily_logs
-        WHERE goal_id = ?
-        ORDER BY log_date, id
       `).all(id),
     })),
   }
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'The file does not have a valid backup format.' }, { status: 400 })
     }
     if (error instanceof BackupImportError && error.kind === 'invalid') {
-      return NextResponse.json({ error: 'The backup contains invalid goals or settings.' }, { status: 400 })
+      return NextResponse.json({ error: 'The backup contains invalid goals, logbook entries, or settings.' }, { status: 400 })
     }
     return NextResponse.json({ error: 'The backup could not be imported. Your existing data has been preserved.' }, { status: 400 })
   }
@@ -95,6 +95,7 @@ export async function POST(request: Request) {
 
 export async function DELETE() {
   db.transaction(() => {
+    db.prepare('DELETE FROM daily_logs').run()
     db.prepare('DELETE FROM goals').run()
     db.prepare('DELETE FROM user_settings').run()
   })()

@@ -8,6 +8,27 @@ export type GoalCharacterInput = {
   releaseVersion: string | null
 }
 
+export function parseGoalCharacters(value: unknown): GoalCharacterInput[] | null {
+  if (!Array.isArray(value)) return null
+
+  const characters: GoalCharacterInput[] = []
+  for (const character of value) {
+    if (typeof character !== 'object' || character === null) return null
+    const item = character as Record<string, unknown>
+    const name = typeof item.name === 'string' ? item.name.trim() : ''
+    const constellations = Number(item.constellations ?? 0)
+    const rawCurrentConstellations = item.currentConstellations
+    const currentConstellations = rawCurrentConstellations == null || rawCurrentConstellations === ''
+      ? null
+      : Number(rawCurrentConstellations)
+    const releaseVersion = typeof item.releaseVersion === 'string' ? item.releaseVersion.trim() || null : null
+    if (!name || !Number.isInteger(constellations) || constellations < 0 || constellations > 6 || (currentConstellations !== null && (!Number.isInteger(currentConstellations) || currentConstellations < 0 || currentConstellations > 6))) return null
+    characters.push({ name, constellations, currentConstellations, releaseVersion })
+  }
+
+  return characters
+}
+
 export function getGoalCharacterCopies(characters: Array<Pick<GoalCharacterInput, 'constellations' | 'currentConstellations'>>) {
   return characters.reduce((total, character) => total + getCharacterCopiesRequired(character.constellations, character.currentConstellations), 0)
 }

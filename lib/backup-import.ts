@@ -38,13 +38,14 @@ export type BackupGoal = {
   targetVersion: string | null
   status: 'active' | 'archived' | 'completed'
   characters: BackupCharacter[]
-  logs: BackupLog[]
+  logs?: BackupLog[]
 }
 
 export type { UserProfileSettings, UserStatsConfig } from './user-profile.ts'
 
 export type BackupPayload = {
   goals?: BackupGoal[]
+  logs?: BackupLog[]
   settings?: UserProfileSettings
 }
 
@@ -77,7 +78,7 @@ function isValidLog(value: unknown): value is BackupLog {
     Number.isInteger(value.wishes) && Number(value.wishes) >= 0 &&
     Number.isInteger(value.pity) && Number(value.pity) >= 0 && Number(value.pity) <= 89 &&
     (value.capturingRadianceGuaranteed === undefined || typeof value.capturingRadianceGuaranteed === 'boolean' || value.capturingRadianceGuaranteed === 0 || value.capturingRadianceGuaranteed === 1) &&
-    (value.capturingRadianceCounter === undefined || (Number.isInteger(value.capturingRadianceCounter) && Number(value.capturingRadianceCounter) >= 1 && Number(value.capturingRadianceCounter) <= 3)) &&
+    (value.capturingRadianceCounter === undefined || (Number.isInteger(value.capturingRadianceCounter) && Number(value.capturingRadianceCounter) >= 0 && Number(value.capturingRadianceCounter) <= 3)) &&
     (value.weaponPity === undefined || (Number.isInteger(value.weaponPity) && Number(value.weaponPity) >= 0 && Number(value.weaponPity) <= 79)) &&
     (value.fatePoints === undefined || (Number.isInteger(value.fatePoints) && (value.fatePoints === 0 || value.fatePoints === 1))) &&
     (value.weaponPathName === undefined || value.weaponPathName === null || typeof value.weaponPathName === 'string') &&
@@ -100,7 +101,7 @@ function isValidGoal(value: unknown): value is BackupGoal {
     (value.targetVersion === null || typeof value.targetVersion === 'string') &&
     ['active', 'archived', 'completed'].includes(String(value.status)) &&
     Array.isArray(value.characters) && value.characters.every(isValidCharacter) &&
-    Array.isArray(value.logs) && value.logs.every(isValidLog)
+    (value.logs === undefined || (Array.isArray(value.logs) && value.logs.every(isValidLog)))
 }
 
 function isValidUserStatsConfig(value: unknown): value is UserStatsConfig {
@@ -138,8 +139,8 @@ function ensureCapturingRadianceCounter(database: Database.Database) {
     database.exec('ALTER TABLE daily_logs ADD COLUMN capturing_radiance_guaranteed INTEGER NOT NULL DEFAULT 0 CHECK (capturing_radiance_guaranteed IN (0, 1))')
   }
   if (!logColumns.some((column) => column.name === 'capturing_radiance_counter')) {
-    database.exec('ALTER TABLE daily_logs ADD COLUMN capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 1 AND 3)')
-    database.exec(`
+    database.exec('ALTER TABLE daily_logs ADD COLUMN capturing_radiance_counter INTEGER NOT NULL DEFAULT 1 CHECK (capturing_radiance_counter BETWEEN 0 AND 3)')
+    if (logColumns.some((column) => column.name === 'goal_id')) database.exec(`
       UPDATE daily_logs
       SET capturing_radiance_counter = CASE
         WHEN capturing_radiance_guaranteed = 1 THEN 3
@@ -155,7 +156,7 @@ function ensureCapturingRadianceCounter(database: Database.Database) {
 
 export function importBackup(database: Database.Database, payload: unknown) {
   if (!isRecord(payload)) throw new BackupImportError('format')
-  if (payload.goals === undefined && payload.settings === undefined) throw new BackupImportError('format')
+  if (payload.goals === undefined && payload.logs === undefined && payload.settings === undefined) throw new BackupImportError('format')
   if (payload.settings !== undefined && !isValidSettings(payload.settings)) throw new BackupImportError('invalid')
 
   const goals = Array.isArray(payload.goals) ? payload.goals : []
@@ -163,12 +164,19 @@ export function importBackup(database: Database.Database, payload: unknown) {
   if (goals.length > 0 && (!goals.every(isValidGoal) || goals.filter((goal) => isValidGoal(goal) && goal.status === 'active').length > 1)) {
     throw new BackupImportError('invalid')
   }
+  if (payload.logs !== undefined && (!Array.isArray(payload.logs) || !payload.logs.every(isValidLog))) {
+    throw new BackupImportError('invalid')
+  }
 
   const settings = payload.settings
+  const backupGoals = goals as BackupGoal[]
+  const backupLogs = payload.logs as BackupLog[] | undefined
+  const replaceLogbook = payload.logs !== undefined || goals.length > 0
 
   const restore = database.transaction(() => {
     ensureCapturingRadianceCounter(database)
-    if (goals.length > 0) {
+    if (replaceLogbook) {
+      database.prepare('DELETE FROM daily_logs').run()
       database.prepare('DELETE FROM goals').run()
     }
     if (settings !== undefined) {
@@ -180,7 +188,7 @@ export function importBackup(database: Database.Database, payload: unknown) {
       )
     }
 
-    if (goals.length === 0) {
+    if (!replaceLogbook) {
       return
     }
 
@@ -193,20 +201,24 @@ export function importBackup(database: Database.Database, payload: unknown) {
       VALUES (?, ?, ?, ?, ?)
     `)
     const insertLog = database.prepare(`
-      INSERT INTO daily_logs (goal_id, log_date, game_version, primogems, direct_wishes, pity, guaranteed, capturing_radiance_guaranteed, capturing_radiance_counter, weapon_pity, fate_points, weapon_path_name, lightrace_pity, lightrace_fate_points, lightrace_path_name)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO daily_logs (log_date, game_version, primogems, direct_wishes, pity, guaranteed, capturing_radiance_guaranteed, capturing_radiance_counter, weapon_pity, fate_points, weapon_path_name, lightrace_pity, lightrace_fate_points, lightrace_path_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
 
-    for (const goal of goals) {
+    const logsToRestore: Array<{ log: BackupLog; defaultCounter: number }> = backupLogs !== undefined
+      ? backupLogs.map((log) => ({ log, defaultCounter: 1 }))
+      : backupGoals.flatMap((goal) => goal.logs?.map((log: BackupLog) => ({ log, defaultCounter: goal.capturingRadianceCounter ?? 1 })) ?? [])
+
+    for (const goal of backupGoals) {
       const result = insertGoal.run(goal.name.trim(), goal.targetWishes, goal.targetCharacterCopies, goal.capturingRadianceCounter ?? 1, goal.targetWeaponCopies ?? 0, goal.targetWeaponName || null, goal.targetLightraceCopies ?? 0, goal.targetLightraceName || null, goal.targetVersion || null, goal.status)
       for (const character of goal.characters) {
         insertCharacter.run(result.lastInsertRowid, character.name.trim(), character.constellations, character.currentConstellations ?? null, character.releaseVersion || null)
       }
-      for (const log of goal.logs) {
-        const legacyCounter = Math.max(1, Math.min(3, goal.capturingRadianceCounter ?? 1))
-        const capturingRadianceCounter = log.capturingRadianceCounter ?? (log.capturingRadianceGuaranteed ? 3 : legacyCounter)
-        insertLog.run(result.lastInsertRowid, log.date, log.version.trim(), log.primos, log.wishes, log.pity, log.guaranteed ? 1 : 0, 0, capturingRadianceCounter, log.weaponPity ?? 0, log.fatePoints ?? 0, log.weaponPathName || null, log.lightracePity ?? 0, log.lightraceFatePoints ?? 0, log.lightracePathName || null)
-      }
+    }
+    for (const { log, defaultCounter } of logsToRestore) {
+      const legacyCounter = Math.max(1, Math.min(3, defaultCounter))
+      const capturingRadianceCounter = log.capturingRadianceCounter ?? (log.capturingRadianceGuaranteed ? 3 : legacyCounter)
+      insertLog.run(log.date, log.version.trim(), log.primos, log.wishes, log.pity, log.guaranteed ? 1 : 0, 0, capturingRadianceCounter, log.weaponPity ?? 0, log.fatePoints ?? 0, log.weaponPathName || null, log.lightracePity ?? 0, log.lightraceFatePoints ?? 0, log.lightracePathName || null)
     }
   })
 

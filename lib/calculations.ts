@@ -6,13 +6,11 @@ export type GachaProjectionInput = {
   capturingRadianceCounter?: number
   targetCharacterCopies?: number
   characterProfile?: {
-    pityAverage?: number
     win50Percent?: number
   }
 }
 
 export type WeaponGachaProfile = {
-  pityAverage?: number
   win50Percent?: number
 }
 
@@ -29,15 +27,12 @@ export const CHARACTER_SOFT_PITY_START = 74
 export const CHARACTER_SOFT_PITY_INCREMENT = 0.06
 export const CAPTURING_RADIANCE_MIN = 0
 export const CAPTURING_RADIANCE_MAX = 3
-export const CAPTURING_RADIANCE_LEVEL_TWO_RATE = 0.10
-export const CAPTURING_RADIANCE_LEVEL_TWO_ESTIMATE_MIN = 0.10
-export const CAPTURING_RADIANCE_LEVEL_TWO_ESTIMATE_MAX = 0.35
+export const CAPTURING_RADIANCE_LEVEL_TWO_RATE = 1 / 22
+export const CAPTURING_RADIANCE_LEVEL_TWO_TOTAL_RATE = CHARACTER_FEATURED_RATE + (1 - CHARACTER_FEATURED_RATE) * CAPTURING_RADIANCE_LEVEL_TWO_RATE
 export const WEAPON_TARGET_RATE = 0.375
 export const WEAPON_BASE_RATE = 0.007
 export const WEAPON_HARD_PITY = 80
 export const WEAPON_SOFT_PITY_START = 63
-
-type CharacterSnapshot = { constellations: number; currentConstellations?: number | null }
 
 export function getCharacterCopiesRequired(targetConstellations: number, currentConstellations: number | null = null) {
   const target = Math.max(0, Math.min(6, Math.trunc(targetConstellations)))
@@ -118,30 +113,30 @@ function getPromotionalCopyDistribution(pity: number, guaranteed: boolean, featu
 }
 
 export function getCapturingRadianceProbability(counter: number) {
-  const normalizedCounter = Math.max(1, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(counter)))
+  const normalizedCounter = Math.max(CAPTURING_RADIANCE_MIN, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(counter)))
   if (normalizedCounter >= CAPTURING_RADIANCE_MAX) return 1
   if (normalizedCounter === 2) return CAPTURING_RADIANCE_LEVEL_TWO_RATE
   return 0
 }
 
 export function getCapturingRadianceEstimateLabel(counter: number) {
-  const normalizedCounter = Math.max(1, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(counter)))
+  const normalizedCounter = Math.max(CAPTURING_RADIANCE_MIN, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(counter)))
   if (normalizedCounter === 2) {
-    return `Estimated ${getCapturingRadiancePercentageLabel(normalizedCounter)} (unofficial); model uses ${formatCapturingRadiancePercent(CAPTURING_RADIANCE_LEVEL_TWO_RATE)} by default`
+    return `${getCapturingRadiancePercentageLabel(normalizedCounter)} (~${formatCapturingRadiancePercent(CAPTURING_RADIANCE_LEVEL_TWO_RATE, 1)} rescue)`
   }
   return getCapturingRadiancePercentageLabel(normalizedCounter)
 }
 
 export function getCapturingRadiancePercentageLabel(counter: number) {
-  const normalizedCounter = Math.max(1, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(counter)))
+  const normalizedCounter = Math.max(CAPTURING_RADIANCE_MIN, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(counter)))
   if (normalizedCounter === 2) {
-    return `${formatCapturingRadiancePercent(CAPTURING_RADIANCE_LEVEL_TWO_ESTIMATE_MIN)}-${formatCapturingRadiancePercent(CAPTURING_RADIANCE_LEVEL_TWO_ESTIMATE_MAX)}`
+    return `~${formatCapturingRadiancePercent(CAPTURING_RADIANCE_LEVEL_TWO_TOTAL_RATE, 1)} total`
   }
   return formatCapturingRadiancePercent(getCapturingRadianceProbability(normalizedCounter))
 }
 
-function formatCapturingRadiancePercent(probability: number) {
-  return new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 0 }).format(probability)
+function formatCapturingRadiancePercent(probability: number, maximumFractionDigits = 0) {
+  return new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits }).format(probability)
 }
 
 function getCapturingRadianceRate(counter: number | null) {
@@ -183,7 +178,7 @@ function getCharacterTargetDistribution(pity: number, guaranteed: boolean, count
       }
 
       const radianceRate = getCapturingRadianceRate(state)
-      addPath(CAPTURING_RADIANCE_MIN + 1, firstFiveStar, featuredRate)
+      addPath(Math.max(CAPTURING_RADIANCE_MIN, state - 1), firstFiveStar, featuredRate)
       addPath(1, firstFiveStar, (1 - featuredRate) * radianceRate)
       addPath(Math.min(CAPTURING_RADIANCE_MAX, state + 1), convolve(firstFiveStar, getCharacterFiveStarPullDistribution(0, softPityStart)), (1 - featuredRate) * (1 - radianceRate))
     }
@@ -198,13 +193,13 @@ function getCharacterTargetDistribution(pity: number, guaranteed: boolean, count
 function getCharacterProjectionSettings(input: GachaProjectionInput) {
   return {
     characterPity: Math.min(CHARACTER_HARD_PITY - 1, Math.max(0, Math.trunc(input.characterPity ?? 0))),
-    characterCopies: Math.max(0, input.targetCharacterCopies ?? 1),
+    characterCopies: Math.max(0, Math.trunc(input.targetCharacterCopies ?? 1)),
     isCharacterGuaranteed: Boolean(input.characterGuaranteed),
-    capturingRadianceCounter: Math.max(1, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(input.capturingRadianceCounter ?? 1))),
+    capturingRadianceCounter: Math.max(CAPTURING_RADIANCE_MIN, Math.min(CAPTURING_RADIANCE_MAX, Math.trunc(input.capturingRadianceCounter ?? 1))),
     featuredRate: input.characterProfile?.win50Percent === undefined
       ? CHARACTER_FEATURED_RATE
       : Math.max(0, Math.min(100, input.characterProfile.win50Percent)) / 100,
-    softPityStart: getSoftPityStartForAverage(input.characterProfile?.pityAverage),
+    softPityStart: CHARACTER_SOFT_PITY_START,
   }
 }
 
@@ -216,68 +211,31 @@ function getWeaponProjectionSettings(input: WeaponProjectionInput) {
     targetRate: input.weaponProfile?.win50Percent === undefined
       ? WEAPON_TARGET_RATE
       : Math.max(0, Math.min(100, input.weaponProfile.win50Percent)) / 100,
-    softPityStart: getWeaponSoftPityStartForAverage(input.weaponProfile?.pityAverage),
+    softPityStart: WEAPON_SOFT_PITY_START,
   }
 }
 
 function getCharacterWorstCaseWishes(settings: ReturnType<typeof getCharacterProjectionSettings>, copies = settings.characterCopies) {
-  if (copies === 0) return 0
-  const firstCopyWorstCase = settings.isCharacterGuaranteed || settings.capturingRadianceCounter === CAPTURING_RADIANCE_MAX
-    ? CHARACTER_HARD_PITY - settings.characterPity
-    : 2 * CHARACTER_HARD_PITY - settings.characterPity
-  let remainingCopies = copies - 1
-  let worstCaseWishes = firstCopyWorstCase
+  let state = settings.capturingRadianceCounter
+  let guaranteed = settings.isCharacterGuaranteed
+  let totalWishes = 0
+  const copyCount = Math.max(0, Math.trunc(copies))
 
-  if (settings.isCharacterGuaranteed && settings.capturingRadianceCounter === CAPTURING_RADIANCE_MAX && remainingCopies > 0) {
-    worstCaseWishes += CHARACTER_HARD_PITY
-    remainingCopies -= 1
+  for (let copy = 0; copy < copyCount; copy += 1) {
+    const pity = copy === 0 ? settings.characterPity : 0
+    if (guaranteed) {
+      totalWishes += CHARACTER_HARD_PITY - pity
+      guaranteed = false
+    } else if (state === CAPTURING_RADIANCE_MAX) {
+      totalWishes += CHARACTER_HARD_PITY - pity
+      state = 1
+    } else {
+      totalWishes += 2 * CHARACTER_HARD_PITY - pity
+      state = Math.min(CAPTURING_RADIANCE_MAX, state + 1)
+    }
   }
 
-  return worstCaseWishes + remainingCopies * 2 * CHARACTER_HARD_PITY
-}
-
-function getSoftPityStartForAverage(targetAverage: number | undefined) {
-  if (targetAverage === undefined || !Number.isFinite(targetAverage) || targetAverage <= 0) return CHARACTER_SOFT_PITY_START
-
-  const boundedTarget = Math.max(1, Math.min(CHARACTER_HARD_PITY, targetAverage))
-  const minimumStart = 1
-  const maximumStart = CHARACTER_HARD_PITY
-  const minimumAverage = expectedPulls(getCharacterFiveStarPullDistribution(0, minimumStart))
-  const maximumAverage = expectedPulls(getCharacterFiveStarPullDistribution(0, maximumStart))
-  if (boundedTarget >= maximumAverage) return maximumStart
-  if (boundedTarget <= minimumAverage) return minimumStart
-
-  let low = minimumStart
-  let high = maximumStart
-  for (let iteration = 0; iteration < 40; iteration += 1) {
-    const midpoint = (low + high) / 2
-    const average = expectedPulls(getCharacterFiveStarPullDistribution(0, midpoint))
-    if (average < boundedTarget) low = midpoint
-    else high = midpoint
-  }
-  return (low + high) / 2
-}
-
-function getWeaponSoftPityStartForAverage(targetAverage: number | undefined) {
-  if (targetAverage === undefined || !Number.isFinite(targetAverage) || targetAverage <= 0) return WEAPON_SOFT_PITY_START
-
-  const boundedTarget = Math.max(1, Math.min(WEAPON_HARD_PITY, targetAverage))
-  const minimumStart = 1
-  const maximumStart = WEAPON_HARD_PITY
-  const minimumAverage = expectedPulls(getWeaponFiveStarPullDistribution(0, minimumStart))
-  const maximumAverage = expectedPulls(getWeaponFiveStarPullDistribution(0, maximumStart))
-  if (boundedTarget >= maximumAverage) return maximumStart
-  if (boundedTarget <= minimumAverage) return minimumStart
-
-  let low = minimumStart
-  let high = maximumStart
-  for (let iteration = 0; iteration < 40; iteration += 1) {
-    const midpoint = (low + high) / 2
-    const average = expectedPulls(getWeaponFiveStarPullDistribution(0, midpoint))
-    if (average < boundedTarget) low = midpoint
-    else high = midpoint
-  }
-  return (low + high) / 2
+  return totalWishes
 }
 
 function expectedPulls(distribution: number[]) {
@@ -303,8 +261,8 @@ function percentile(distribution: number[], quantile: number) {
 
 export function calculateCharacterWishEstimate(targetConstellations: number, currentConstellations: number | null = null) {
   const copies = getCharacterCopiesRequired(targetConstellations, currentConstellations)
-  const typicalCopy = getPromotionalCopyDistribution(0, false)
-  return Math.ceil(expectedPulls(typicalCopy) * copies)
+  const targetDistribution = getCharacterTargetDistribution(0, false, 1, CHARACTER_FEATURED_RATE, copies, CHARACTER_SOFT_PITY_START)
+  return Math.ceil(expectedPulls(targetDistribution))
 }
 
 export function calculateAverageDailyWishChange(logs: Array<{ date: string; primogems: number; directWishes: number }>) {
@@ -320,7 +278,7 @@ export function calculateAverageDailyWishChange(logs: Array<{ date: string; prim
   return Math.round((wishChange / elapsedDays) * 100) / 100
 }
 
-export function calculateAverageDailyPrimogemChange(logs: Array<{ date: string; primogems: number }>) {
+export function calculateAverageDailyPrimogemChange(logs: Array<{ date: string; primogems: number; directWishes?: number }>) {
   if (logs.length < 3) return null
 
   const chronologicalLogs = [...logs].sort((left, right) => left.date.localeCompare(right.date))
@@ -329,11 +287,9 @@ export function calculateAverageDailyPrimogemChange(logs: Array<{ date: string; 
   const elapsedDays = (Date.parse(`${latest.date}T00:00:00Z`) - Date.parse(`${first.date}T00:00:00Z`)) / 86_400_000
   if (!Number.isFinite(elapsedDays) || elapsedDays <= 0) return null
 
-  return Math.round(((latest.primogems - first.primogems) / elapsedDays) * 100) / 100
-}
-
-export function calculateCharactersWishEstimate(characters: CharacterSnapshot[]) {
-  return characters.reduce((total, character) => total + getCharacterCopiesRequired(character.constellations, character.currentConstellations), 0)
+  const firstEquivalent = first.primogems + (first.directWishes ?? 0) * 160
+  const latestEquivalent = latest.primogems + (latest.directWishes ?? 0) * 160
+  return Math.round(((latestEquivalent - firstEquivalent) / elapsedDays) * 100) / 100
 }
 
 export function calculateGachaProjection(input: GachaProjectionInput = {}) {
@@ -452,35 +408,6 @@ function getWeaponTargetDistribution(pity: number, guaranteed: boolean, targetRa
   addScaled(distribution, firstFiveStar, targetRate)
   addScaled(distribution, afterLosing, 1 - targetRate)
   return distribution
-}
-export function calculateLightraceProjection(input: { pity: number; fatePoints: number; targetCopies: number; availableWishes: number }) {
-  const pity = Math.max(0, Math.min(CHARACTER_HARD_PITY - 1, Math.trunc(input.pity)))
-  const fatePoints = input.fatePoints >= 1 ? 1 : 0
-  const targetCopies = Math.max(0, Math.trunc(input.targetCopies))
-  const availableWishes = Math.max(0, Math.trunc(input.availableWishes))
-  const firstCopyDistribution = getPromotionalCopyDistribution(pity, fatePoints === 1, 0.5)
-  const laterCopyDistribution = getPromotionalCopyDistribution(0, false, 0.5)
-  let targetDistribution = [1]
-  let expectedCopies = 0
-
-  for (let copies = 1; copies <= targetCopies; copies += 1) {
-    targetDistribution = convolve(targetDistribution, copies === 1 ? firstCopyDistribution : laterCopyDistribution)
-    expectedCopies += probabilityWithin(targetDistribution, availableWishes)
-  }
-
-  const firstCopyWorstCase = fatePoints === 1 ? CHARACTER_HARD_PITY - pity : 2 * CHARACTER_HARD_PITY - pity
-  const worstCaseWishes = targetCopies === 0 ? 0 : firstCopyWorstCase + (targetCopies - 1) * 2 * CHARACTER_HARD_PITY
-
-  return {
-    expectedWishes: expectedPulls(targetDistribution),
-    p80Wishes: percentile(targetDistribution, 0.8),
-    targetProbability: targetCopies === 0 ? 1 : probabilityWithin(targetDistribution, availableWishes),
-    expectedCopies,
-    worstCaseWishes,
-    guaranteedCopies: targetCopies === 0 || availableWishes < firstCopyWorstCase
-      ? 0
-      : Math.min(targetCopies, 1 + Math.floor((availableWishes - firstCopyWorstCase) / (2 * CHARACTER_HARD_PITY))),
-  }
 }
 
 export type BalanceChangeSummary = {

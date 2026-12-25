@@ -13,6 +13,7 @@ node_modules
 *.tsbuildinfo
 .DS_Store
 data/
+backup/
 coverage/
 out/
 .turbo/
