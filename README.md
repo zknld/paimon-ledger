@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="./public/assets/wish.png" alt="Paimon's Ledger icon" width="128">
+
 # Paimon's Ledger
 
 Paimon's Ledger is a self-hosted savings planner for Genshin Impact. Set character and weapon goals, keep a history of your Primogems, wishes, and banner pity, and see how your current savings compare with your plans.
@@ -40,6 +42,10 @@ Paimon's Ledger is a self-hosted savings planner for Genshin Impact. Set charact
 - **Release checks:** Check the Forgejo release feed for newer versions. The app links to available releases and shows a **What's New** dialog after an update; an unavailable feed does not prevent normal app use.
 
 ## Docker Compose
+
+### Local development
+
+`pnpm dev` loads `APP_PASSWORD` from `private/DEV.ENV` so you can test the login locally. Keep this file private; it is excluded from Git.
 
 ### Requirements
 

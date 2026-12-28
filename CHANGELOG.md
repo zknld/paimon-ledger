@@ -10,7 +10,8 @@ Release notes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); v
 
 | Version | Date | Release notes |
 |:--|:--|:--|
-| [2.0.4](.changelog/2.0.4.md) | 2026-12-25 | Group releases by major version, update game schedule and version metadata, and correct local Docker setup |
+| [2.1.0](.changelog/2.1.0.md) | 2026-12-28 | Security hardening, reliability fixes, UI polish, and redesigned Versions page with filters and collapsible version groups |
+| [2.0.4](.changelog/2.0.4.md) | 2026-12-25 | Group releases by major version, update game schedule and version metadata, correct Docker setup, and add the README icon |
 | [2.0.3](.changelog/2.0.3.md) | 2026-12-25 | Add GitHub security policy and reporting guidance |
 | [2.0.2](.changelog/2.0.2.md) | 2026-12-25 | Strengthen password verification with scrypt |
 | [2.0.1](.changelog/2.0.1.md) | 2026-12-25 | Goals layout fix and GitHub source mirror |

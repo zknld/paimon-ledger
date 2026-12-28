@@ -14,6 +14,7 @@ export default function LoginPage() {
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isSubmitting || isTransitioning) return
     setError('')
     setIsSubmitting(true)
 
@@ -47,6 +48,7 @@ export default function LoginPage() {
         })
         overlay.append(loginSnapshot)
         document.body.append(overlay)
+        window.setTimeout(() => overlay.remove(), 5000)
       }
       setIsTransitioning(true)
       router.replace('/dashboard')

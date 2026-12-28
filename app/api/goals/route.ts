@@ -4,6 +4,10 @@ import { getGoalCharacterCopies, parseGoalCharacters, replaceGoalCharacters, syn
 
 export const runtime = 'nodejs'
 
+function parseStrictInteger(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) ? value : Number.NaN
+}
+
 function getGoal(id: number) {
   const goal = db.prepare(`
     SELECT id, name, target_wishes AS targetWishes, target_character_copies AS targetCharacterCopies,
@@ -43,11 +47,11 @@ export async function GET() {
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
-  const targetWishes = Number(body?.targetWishes)
-  const requestedCharacterCopies = body?.targetCharacterCopies === undefined ? undefined : Number(body.targetCharacterCopies)
-  const targetWeaponCopies = Number(body?.targetWeaponCopies ?? 0)
+  const targetWishes = parseStrictInteger(body?.targetWishes)
+  const requestedCharacterCopies = body?.targetCharacterCopies === undefined ? undefined : parseStrictInteger(body.targetCharacterCopies)
+  const targetWeaponCopies = body?.targetWeaponCopies === undefined ? 0 : parseStrictInteger(body.targetWeaponCopies)
   const targetWeaponName = typeof body?.targetWeaponName === 'string' ? body.targetWeaponName.trim() || null : null
-  const targetLightraceCopies = Number(body?.targetLightraceCopies ?? 0)
+  const targetLightraceCopies = body?.targetLightraceCopies === undefined ? 0 : parseStrictInteger(body.targetLightraceCopies)
   const targetLightraceName = typeof body?.targetLightraceName === 'string' ? body.targetLightraceName.trim() || null : null
   const targetVersion = typeof body?.targetVersion === 'string' ? body.targetVersion.trim() : null
   const validCharacters = body?.characters === undefined ? [] : parseGoalCharacters(body.characters)
@@ -100,14 +104,14 @@ export async function PATCH(request: Request) {
   const isValidStatus = requestedStatus !== undefined && validStatuses.includes(requestedStatus as typeof validStatuses[number])
   const hasName = Object.prototype.hasOwnProperty.call(body, 'name')
   const name = hasName ? (typeof body.name === 'string' ? body.name.trim() : '') : undefined
-  const targetWishes = body.targetWishes === undefined ? undefined : Number(body.targetWishes)
-  const targetWeaponCopies = body.targetWeaponCopies === undefined ? undefined : Number(body.targetWeaponCopies)
+  const targetWishes = body.targetWishes === undefined ? undefined : parseStrictInteger(body.targetWishes)
+  const targetWeaponCopies = body.targetWeaponCopies === undefined ? undefined : parseStrictInteger(body.targetWeaponCopies)
   const targetWeaponName = body.targetWeaponName === undefined ? undefined : typeof body.targetWeaponName === 'string' ? body.targetWeaponName.trim() || null : null
-  const targetLightraceCopies = body.targetLightraceCopies === undefined ? undefined : Number(body.targetLightraceCopies)
+  const targetLightraceCopies = body.targetLightraceCopies === undefined ? undefined : parseStrictInteger(body.targetLightraceCopies)
   const targetLightraceName = body.targetLightraceName === undefined ? undefined : typeof body.targetLightraceName === 'string' ? body.targetLightraceName.trim() || null : null
   const hasCharacters = Object.prototype.hasOwnProperty.call(body, 'characters')
   const validCharacters = hasCharacters ? parseGoalCharacters(body.characters) : undefined
-  const requestedCharacterCopies = body.targetCharacterCopies === undefined ? undefined : Number(body.targetCharacterCopies)
+  const requestedCharacterCopies = body.targetCharacterCopies === undefined ? undefined : parseStrictInteger(body.targetCharacterCopies)
   const targetCharacterCopies = requestedCharacterCopies ?? (validCharacters ? getGoalCharacterCopies(validCharacters) : undefined)
   const targetVersion = body.targetVersion === null ? null : typeof body.targetVersion === 'string' ? body.targetVersion.trim() || null : undefined
 
@@ -117,15 +121,14 @@ export async function PATCH(request: Request) {
 
   let validationError: string | null = null
   const goal = db.transaction(() => {
-    if (isActivation || requestedStatus === 'active') {
+    const isStatusOnly = hasStatus && isValidStatus && Object.keys(body).length === 1
+    if (isActivation || isStatusOnly) {
       const existing = db.prepare('SELECT id FROM goals WHERE id = ?').get(goalId)
       if (!existing) return undefined
-      db.prepare("UPDATE goals SET status = 'archived' WHERE status = 'active' AND id != ?").run(goalId)
-      db.prepare("UPDATE goals SET status = 'active', completed_at = NULL WHERE id = ?").run(goalId)
-    } else if (hasStatus && isValidStatus && Object.keys(body).length === 1) {
-      const existing = db.prepare('SELECT id FROM goals WHERE id = ?').get(goalId)
-      if (!existing) return undefined
-      if (requestedStatus === 'completed') {
+      if (isActivation || requestedStatus === 'active') {
+        db.prepare("UPDATE goals SET status = 'archived' WHERE status = 'active' AND id != ?").run(goalId)
+        db.prepare("UPDATE goals SET status = 'active', completed_at = NULL WHERE id = ?").run(goalId)
+      } else if (requestedStatus === 'completed') {
         db.prepare("UPDATE goals SET status = 'completed', completed_at = CURRENT_TIMESTAMP WHERE id = ?").run(goalId)
       } else {
         db.prepare("UPDATE goals SET status = ?, completed_at = NULL WHERE id = ?").run(requestedStatus, goalId)
@@ -155,6 +158,17 @@ export async function PATCH(request: Request) {
         replaceGoalCharacters(db, goalId, validCharacters)
       } else if (requestedCharacterCopies !== undefined) {
         syncGoalCharacterCopies(db, goalId)
+      }
+
+      if (hasStatus && isValidStatus) {
+        if (requestedStatus === 'active') {
+          db.prepare("UPDATE goals SET status = 'archived' WHERE status = 'active' AND id != ?").run(goalId)
+          db.prepare("UPDATE goals SET status = 'active', completed_at = NULL WHERE id = ?").run(goalId)
+        } else if (requestedStatus === 'completed') {
+          db.prepare("UPDATE goals SET status = 'completed', completed_at = CURRENT_TIMESTAMP WHERE id = ?").run(goalId)
+        } else {
+          db.prepare("UPDATE goals SET status = ?, completed_at = NULL WHERE id = ?").run(requestedStatus, goalId)
+        }
       }
     }
     return getGoal(goalId)

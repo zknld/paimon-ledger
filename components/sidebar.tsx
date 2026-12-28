@@ -149,15 +149,17 @@ export function Sidebar({ activeView }: SidebarProps) {
       }
     }
 
+    const versionAbortController = new AbortController()
+
     async function loadAppVersion() {
       try {
-        const response = await fetch('/api/app-version')
+        const response = await fetch('/api/app-version', { signal: versionAbortController.signal })
         if (!response.ok) return
         const { version } = await response.json() as { version: string }
         if (!isMounted || !version) return
 
         setAppVersion(version)
-        const updateResponse = await fetch(`/api/update-check?current=${encodeURIComponent(version)}`)
+        const updateResponse = await fetch(`/api/update-check?current=${encodeURIComponent(version)}`, { signal: versionAbortController.signal })
         if (!updateResponse.ok) return
         const update = await updateResponse.json() as { updateAvailable: boolean; version?: string; url?: string }
         if (isMounted && update.updateAvailable && update.version && update.url) {
@@ -173,6 +175,7 @@ export function Sidebar({ activeView }: SidebarProps) {
     window.addEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadSidebarData)
     return () => {
       isMounted = false
+      versionAbortController.abort()
       window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadSidebarData)
     }
   }, [])
@@ -320,22 +323,22 @@ export function Sidebar({ activeView }: SidebarProps) {
             {appVersion === 'dev' ? (
               <span className="min-w-0 truncate">Version {appVersion}</span>
             ) : (
-              <a href={`https://git.sparklebox.net/sparkle/paimon-ledger/releases/tag/${encodeURIComponent(appVersion)}`} target="_blank" rel="noreferrer" className="min-w-0 truncate transition-colors hover:text-foreground">
+              <a href={`https://git.sparklebox.net/sparkle/paimon-ledger/releases/tag/${encodeURIComponent(appVersion)}`} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate transition-colors hover:text-foreground">
                 Version {appVersion}
               </a>
             )}
-            <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noreferrer" aria-label="Open repository" title="Open repository" className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
+            <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noopener noreferrer" aria-label="Open repository" title="Open repository" className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
               <ExternalLink className="size-3.5" />
             </a>
           </div>
           {availableUpdate && (
-            <a href={availableUpdate.url} target="_blank" rel="noreferrer" aria-label={`Update available: ${availableUpdate.version}`} className="mt-1 flex h-7 items-center gap-2 font-medium text-accent transition-colors hover:text-foreground">
+            <a href={availableUpdate.url} target="_blank" rel="noopener noreferrer" aria-label={`Update available: ${availableUpdate.version}`} className="mt-1 flex h-7 items-center gap-2 font-medium text-accent transition-colors hover:text-foreground">
               <ArrowUpCircle className="size-3.5 shrink-0" />
               <span>Update · {availableUpdate.version}</span>
             </a>
           )}
           <p className="mt-1 text-[11px] text-muted-foreground/80">
-            By <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noreferrer" className="transition-colors hover:text-foreground">sparkle</a>
+            By <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-foreground">sparkle</a>
           </p>
         </div>
       </aside>

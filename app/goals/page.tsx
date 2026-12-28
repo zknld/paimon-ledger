@@ -161,6 +161,7 @@ export default function GoalsPage() {
   const [isSavingGoal, setIsSavingGoal] = useState(false)
   const [isSavingCharacter, setIsSavingCharacter] = useState(false)
   const [isDeletingGoal, setIsDeletingGoal] = useState(false)
+  const [isDeletingCharacter, setIsDeletingCharacter] = useState(false)
   const [isMutatingGoalStatus, setIsMutatingGoalStatus] = useState(false)
   const [pageError, setPageError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
@@ -295,13 +296,21 @@ export default function GoalsPage() {
       return
     }
 
+    let characters: unknown = []
+    try {
+      characters = JSON.parse(String(form.get('characters') ?? '[]'))
+    } catch {
+      setGoalFormError('The character list could not be read. Please try again.')
+      return
+    }
+
     const body = {
       name,
       targetWishes: Math.round(targetWishes),
       targetWeaponCopies: Math.max(0, Math.floor(Number(form.get('targetWeaponCopies') ?? 0) || 0)),
       targetWeaponName: String(form.get('targetWeaponName') ?? '').trim() || null,
       targetVersion: String(form.get('targetVersion') ?? '').trim() || null,
-      characters: JSON.parse(String(form.get('characters') ?? '[]')),
+      characters,
     }
 
     setIsSavingGoal(true)
@@ -463,12 +472,15 @@ export default function GoalsPage() {
   }
 
   async function deleteCharacter(character: Character) {
+    if (isDeletingCharacter) return
+    setIsDeletingCharacter(true)
     setPageError('')
     setStatusMessage('')
     try {
       const response = await fetch(`/api/characters?id=${character.id}`, { method: 'DELETE' })
       if (!response.ok) {
-        setPageError('Could not delete the character.')
+        const result = (await response.json().catch(() => null)) as { error?: string } | null
+        setPageError(result?.error ?? 'Could not delete the character.')
         return
       }
       if (editingCharacter?.id === character.id) {
@@ -482,6 +494,8 @@ export default function GoalsPage() {
       await loadGoals()
     } catch {
       setPageError('Could not reach the server. Please try again.')
+    } finally {
+      setIsDeletingCharacter(false)
     }
   }
 
@@ -570,7 +584,7 @@ export default function GoalsPage() {
             </button>
           </section>
         ) : (
-          <div className="mt-7 grid min-w-0 gap-6 2xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.55fr)]">
+          <div className="mt-7 grid min-w-0 gap-6 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.55fr)]">
             {/* ============================================================
                 1 · YOUR GOALS (Clean selection list)
             ============================================================ */}
@@ -855,10 +869,11 @@ export default function GoalsPage() {
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={isDeletingCharacter}
                                   onClick={() => void deleteCharacter(character)}
-                                  className="h-8 rounded-lg bg-destructive px-2.5 text-xs font-semibold text-white hover:bg-destructive/90"
+                                  className="h-8 rounded-lg bg-destructive px-2.5 text-xs font-semibold text-white hover:bg-destructive/90 disabled:opacity-50"
                                 >
-                                  Remove
+                                  {isDeletingCharacter ? 'Removing...' : 'Remove'}
                                 </button>
                               </div>
                             ) : (
@@ -1136,7 +1151,7 @@ function GoalCard({
       </div>
 
       <div className="mt-3 flex items-center justify-between border-t border-border/50 pt-2.5 text-[11px]">
-        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${meta.badgeClass}`}>
+        <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${meta.badgeClass}`}>
           {meta.label}
         </span>
         <span className={`font-semibold ${selected ? 'text-accent' : 'text-muted-foreground'}`}>

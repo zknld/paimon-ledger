@@ -110,15 +110,15 @@ function isValidUserStatsConfig(value: unknown): value is UserStatsConfig {
     (value.win50Wins === undefined || (Number.isInteger(value.win50Wins) && Number(value.win50Wins) >= 0)) &&
     (value.win50Attempts === undefined || (Number.isInteger(value.win50Attempts) && Number(value.win50Attempts) >= 0)) &&
     (value.totalPulls === undefined || (Number.isInteger(value.totalPulls) && Number(value.totalPulls) >= 0)) &&
-    (value.win50Pulls === undefined || Number.isInteger(value.win50Pulls)) &&
+    (value.win50Pulls === undefined || (Number.isInteger(value.win50Pulls) && Number(value.win50Pulls) >= 0)) &&
     (value.pityAverage === undefined || (typeof value.pityAverage === 'number' && value.pityAverage > 0 && value.pityAverage <= 89)) &&
     (value.win50Percent === undefined || (typeof value.win50Percent === 'number' && value.win50Percent >= 0 && value.win50Percent <= 100))
 }
 
 function isValidLifetimeStats(value: unknown): value is NonNullable<UserProfileSettings['lifetime']> {
   if (!isRecord(value)) return false
-  return (value.pulls === undefined || Number.isInteger(value.pulls)) &&
-    (value.primogems === undefined || Number.isInteger(value.primogems))
+  return (value.pulls === undefined || (Number.isInteger(value.pulls) && Number(value.pulls) >= 0)) &&
+    (value.primogems === undefined || (Number.isInteger(value.primogems) && Number(value.primogems) >= 0))
 }
 
 function isValidSettings(value: unknown): value is UserProfileSettings {

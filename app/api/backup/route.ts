@@ -74,22 +74,43 @@ function readBackup() {
   }
 }
 
+const MAX_BACKUP_BYTES = 10 * 1024 * 1024
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' }
+
 export async function GET() {
-  return NextResponse.json(readBackup())
+  return NextResponse.json(readBackup(), { headers: NO_STORE_HEADERS })
 }
 
 export async function POST(request: Request) {
-  const payload = await request.json().catch(() => null)
+  const contentLength = Number(request.headers.get('content-length') ?? 0)
+  if (Number.isFinite(contentLength) && contentLength > MAX_BACKUP_BYTES) {
+    return NextResponse.json({ error: 'The backup file is too large (maximum 10 MB).' }, { status: 413, headers: NO_STORE_HEADERS })
+  }
+
+  const rawBody = await request.text().catch(() => null)
+  if (rawBody === null) {
+    return NextResponse.json({ error: 'The backup payload could not be read.' }, { status: 400, headers: NO_STORE_HEADERS })
+  }
+  if (rawBody.length > MAX_BACKUP_BYTES) {
+    return NextResponse.json({ error: 'The backup file is too large (maximum 10 MB).' }, { status: 413, headers: NO_STORE_HEADERS })
+  }
+
+  let payload: unknown = null
   try {
-    return NextResponse.json({ imported: importBackup(db, payload) })
+    payload = JSON.parse(rawBody)
+  } catch {
+    payload = null
+  }
+  try {
+    return NextResponse.json({ imported: importBackup(db, payload) }, { headers: NO_STORE_HEADERS })
   } catch (error) {
     if (error instanceof BackupImportError && error.kind === 'format') {
-      return NextResponse.json({ error: 'The file does not have a valid backup format.' }, { status: 400 })
+      return NextResponse.json({ error: 'The file does not have a valid backup format.' }, { status: 400, headers: NO_STORE_HEADERS })
     }
     if (error instanceof BackupImportError && error.kind === 'invalid') {
-      return NextResponse.json({ error: 'The backup contains invalid goals, logbook entries, or settings.' }, { status: 400 })
+      return NextResponse.json({ error: 'The backup contains invalid goals, logbook entries, or settings.' }, { status: 400, headers: NO_STORE_HEADERS })
     }
-    return NextResponse.json({ error: 'The backup could not be imported. Your existing data has been preserved.' }, { status: 400 })
+    return NextResponse.json({ error: 'The backup could not be imported. Your existing data has been preserved.' }, { status: 400, headers: NO_STORE_HEADERS })
   }
 }
 
@@ -99,5 +120,5 @@ export async function DELETE() {
     db.prepare('DELETE FROM goals').run()
     db.prepare('DELETE FROM user_settings').run()
   })()
-  return new Response(null, { status: 204 })
+  return new Response(null, { status: 204, headers: NO_STORE_HEADERS })
 }

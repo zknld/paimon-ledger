@@ -5,23 +5,27 @@ import { isValidIsoDate } from '@/lib/versions'
 
 export const runtime = 'nodejs'
 
+function parseStrictInteger(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) ? value : Number.NaN
+}
+
 export async function GET() {
-  return NextResponse.json(getDailyLogs(db))
+  return NextResponse.json(getDailyLogs(db), { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
   const date = typeof body?.date === 'string' ? body.date : ''
   const version = typeof body?.version === 'string' ? body.version.trim() : ''
-  const primos = Number(body?.primos)
-  const wishes = Number(body?.wishes)
-  const pity = Number(body?.pity)
+  const primos = parseStrictInteger(body?.primos)
+  const wishes = parseStrictInteger(body?.wishes)
+  const pity = parseStrictInteger(body?.pity)
   const guaranteed = body?.guaranteed ? 1 : 0
-  const capturingRadianceCounter = Number(body?.capturingRadianceCounter ?? 1)
-  const weaponPity = Number(body?.weaponPity ?? 0)
-  const fatePoints = Number(body?.fatePoints ?? 0)
-  const lightracePity = Number(body?.lightracePity ?? 0)
-  const lightraceFatePoints = Number(body?.lightraceFatePoints ?? 0)
+  const capturingRadianceCounter = body?.capturingRadianceCounter === undefined ? 1 : parseStrictInteger(body.capturingRadianceCounter)
+  const weaponPity = body?.weaponPity === undefined ? 0 : parseStrictInteger(body.weaponPity)
+  const fatePoints = body?.fatePoints === undefined ? 0 : parseStrictInteger(body.fatePoints)
+  const lightracePity = body?.lightracePity === undefined ? 0 : parseStrictInteger(body.lightracePity)
+  const lightraceFatePoints = body?.lightraceFatePoints === undefined ? 0 : parseStrictInteger(body.lightraceFatePoints)
 
   if (!isValidIsoDate(date) || !version || !Number.isInteger(primos) || primos < 0 || !Number.isInteger(wishes) || wishes < 0 || !Number.isInteger(pity) || pity < 0 || pity > 89 || !Number.isInteger(capturingRadianceCounter) || capturingRadianceCounter < 0 || capturingRadianceCounter > 3 || !Number.isInteger(weaponPity) || weaponPity < 0 || weaponPity > 79 || ![0, 1].includes(fatePoints) || !Number.isInteger(lightracePity) || lightracePity < 0 || lightracePity > 89 || ![0, 1].includes(lightraceFatePoints)) {
     return NextResponse.json({ error: 'The log entry contains invalid data.' }, { status: 400 })
@@ -51,15 +55,15 @@ export async function PATCH(request: Request) {
   const body = await request.json().catch(() => null)
   const date = typeof body?.date === 'string' ? body.date : ''
   const version = typeof body?.version === 'string' ? body.version.trim() : ''
-  const primos = Number(body?.primos)
-  const wishes = Number(body?.wishes)
-  const pity = Number(body?.pity)
+  const primos = parseStrictInteger(body?.primos)
+  const wishes = parseStrictInteger(body?.wishes)
+  const pity = parseStrictInteger(body?.pity)
   const guaranteed = body?.guaranteed ? 1 : 0
-  const capturingRadianceCounter = Number(body?.capturingRadianceCounter)
-  const weaponPity = Number(body?.weaponPity)
-  const fatePoints = Number(body?.fatePoints)
-  const lightracePity = Number(body?.lightracePity)
-  const lightraceFatePoints = Number(body?.lightraceFatePoints)
+  const capturingRadianceCounter = parseStrictInteger(body?.capturingRadianceCounter)
+  const weaponPity = parseStrictInteger(body?.weaponPity)
+  const fatePoints = parseStrictInteger(body?.fatePoints)
+  const lightracePity = parseStrictInteger(body?.lightracePity)
+  const lightraceFatePoints = parseStrictInteger(body?.lightraceFatePoints)
 
   if (!Number.isInteger(logId) || logId <= 0) {
     return NextResponse.json({ error: 'A valid log entry ID is required.' }, { status: 400 })

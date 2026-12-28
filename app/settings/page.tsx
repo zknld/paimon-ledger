@@ -171,6 +171,7 @@ export default function SettingsPage() {
 
   async function saveProfileSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (loading) return
     setLoading(true)
     setError('')
     setStatus('')
@@ -212,6 +213,7 @@ export default function SettingsPage() {
   }
 
   async function exportData() {
+    if (loading) return
     setLoading(true)
     setError('')
     try {
@@ -239,6 +241,10 @@ export default function SettingsPage() {
     if (!file) return
     setError('')
     setStatus('')
+    if (file.size > 10 * 1024 * 1024) {
+      setError('The selected backup file is too large (maximum 10 MB).')
+      return
+    }
     try {
       const contents = await file.text()
       const preview = inspectBackupPreview(file.name, contents)
@@ -250,7 +256,7 @@ export default function SettingsPage() {
   }
 
   async function confirmImportData() {
-    if (!pendingImport || !importAcknowledged) return
+    if (!pendingImport || !importAcknowledged || loading) return
     setLoading(true)
     setError('')
     setStatus('')
@@ -276,7 +282,7 @@ export default function SettingsPage() {
   }
 
   async function confirmDeleteAllData() {
-    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') return
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE' || loading) return
     setLoading(true)
     setError('')
     setStatus('')
@@ -301,6 +307,7 @@ export default function SettingsPage() {
   }
 
   async function logout() {
+    if (isLoggingOut) return
     setIsLoggingOut(true)
     setLogoutError('')
     try {
@@ -359,7 +366,7 @@ export default function SettingsPage() {
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-[1160px] px-5 py-6 sm:px-8 lg:px-10 lg:py-9">
+      <div className="mx-auto max-w-[1280px] px-5 py-6 sm:px-8 lg:px-10 lg:py-9">
         <header className="border-b border-border/70 pb-6">
           <p className="eyebrow">Preferences</p>
           <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">Settings</h1>
@@ -968,7 +975,7 @@ function FieldLabel({ label, tag }: { label: string; tag: 'forecast' | 'info' })
     <span className="flex flex-wrap items-center justify-between gap-1.5">
       <span>{label}</span>
       <span
-        className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
+        className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${
           tag === 'forecast'
             ? 'bg-accent/15 text-accent'
             : 'bg-muted text-muted-foreground'

@@ -4,12 +4,16 @@ import { syncGoalCharacterCopies } from '@/lib/goal-characters'
 
 export const runtime = 'nodejs'
 
+function parseStrictInteger(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) ? value : Number.NaN
+}
+
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
-  const goalId = Number(body?.goalId)
+  const goalId = parseStrictInteger(body?.goalId)
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
-  const constellations = Number(body?.constellations ?? 0)
-  const currentConstellations = body?.currentConstellations == null ? null : Number(body.currentConstellations)
+  const constellations = body?.constellations === undefined ? 0 : parseStrictInteger(body.constellations)
+  const currentConstellations = body?.currentConstellations == null ? null : parseStrictInteger(body.currentConstellations)
   const releaseVersion = typeof body?.releaseVersion === 'string' ? body.releaseVersion.trim() : null
 
   if (!Number.isInteger(goalId) || goalId <= 0 || !name || !Number.isInteger(constellations) || constellations < 0 || constellations > 6 || (currentConstellations !== null && (!Number.isInteger(currentConstellations) || currentConstellations < 0 || currentConstellations > 6))) {
@@ -44,8 +48,8 @@ export async function PATCH(request: Request) {
   const characterId = Number(new URL(request.url).searchParams.get('id'))
   const body = await request.json().catch(() => null)
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
-  const constellations = Number(body?.constellations)
-  const currentConstellations = body?.currentConstellations == null ? null : Number(body.currentConstellations)
+  const constellations = parseStrictInteger(body?.constellations)
+  const currentConstellations = body?.currentConstellations == null ? null : parseStrictInteger(body.currentConstellations)
   const releaseVersion = typeof body?.releaseVersion === 'string' ? body.releaseVersion.trim() : null
 
   if (!Number.isInteger(characterId) || characterId <= 0 || !name || !Number.isInteger(constellations) || constellations < 0 || constellations > 6 || (currentConstellations !== null && (!Number.isInteger(currentConstellations) || currentConstellations < 0 || currentConstellations > 6))) {

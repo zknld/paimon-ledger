@@ -165,10 +165,12 @@ export default function Page() {
 
   useEffect(() => {
     let mounted = true
+    let requestId = 0
     function loadProfile() {
+      const currentRequestId = ++requestId
       fetchJson<UserProfileSettings>('/api/profile')
         .then((nextProfile) => {
-          if (!mounted) return
+          if (!mounted || currentRequestId !== requestId) return
           const snapshot = JSON.stringify(nextProfile)
           if (snapshot !== profileSnapshotRef.current) {
             profileSnapshotRef.current = snapshot
@@ -176,14 +178,14 @@ export default function Page() {
           }
         })
         .catch(() => {
-          if (!mounted) return
+          if (!mounted || currentRequestId !== requestId) return
           if (profileSnapshotRef.current !== 'null') {
             profileSnapshotRef.current = 'null'
             setUserProfile(null)
           }
         })
         .finally(() => {
-          if (mounted) setHasLoadedProfile((loaded) => (loaded ? loaded : true))
+          if (mounted && currentRequestId === requestId) setHasLoadedProfile((loaded) => (loaded ? loaded : true))
         })
     }
 
@@ -197,10 +199,12 @@ export default function Page() {
 
   useEffect(() => {
     let mounted = true
+    let requestId = 0
     function loadGoals() {
+      const currentRequestId = ++requestId
       fetchJson<Goal[]>('/api/goals')
         .then((nextGoals) => {
-          if (!mounted) return
+          if (!mounted || currentRequestId !== requestId) return
           const snapshot = JSON.stringify(nextGoals)
           if (snapshot !== goalsSnapshotRef.current) {
             goalsSnapshotRef.current = snapshot
@@ -213,10 +217,10 @@ export default function Page() {
           }
         })
         .catch(() => {
-          if (mounted) setError('Could not load your goals.')
+          if (mounted && currentRequestId === requestId) setError('Could not load your goals.')
         })
         .finally(() => {
-          if (mounted) setIsLoading((loading) => (loading ? false : loading))
+          if (mounted && currentRequestId === requestId) setIsLoading((loading) => (loading ? false : loading))
         })
     }
 
@@ -240,10 +244,12 @@ export default function Page() {
 
   useEffect(() => {
     let active = true
+    let requestId = 0
     function loadLogs() {
+      const currentRequestId = ++requestId
       fetchJson<Log[]>('/api/logs')
         .then((nextLogs) => {
-          if (!active) return
+          if (!active || currentRequestId !== requestId) return
           const snapshot = JSON.stringify(nextLogs)
           if (snapshot !== logsSnapshotRef.current) {
             logsSnapshotRef.current = snapshot
@@ -252,7 +258,7 @@ export default function Page() {
           setHasLoadedLogs(true)
         })
         .catch(() => {
-          if (!active) return
+          if (!active || currentRequestId !== requestId) return
           setError('Could not load the logbook.')
           setHasLoadedLogs(true)
         })
@@ -512,9 +518,25 @@ export default function Page() {
     event.preventDefault()
     if (isSavingLog) return
     setLogFormError('')
-    const storedDate = parseDayFirstDate(logDate)
+    const storedDate = parseDayFirstDate(logDate.trim())
     if (!storedDate) {
       setLogFormError('Enter a valid date in DD/MM/YYYY format.')
+      return
+    }
+    const parsedPrimos = Number(primos)
+    const parsedWishes = Number(wishes)
+    const parsedPity = Number(pity)
+    const parsedWeaponPity = Number(weaponPity)
+    if (!Number.isInteger(parsedPrimos) || parsedPrimos < 0 || !Number.isInteger(parsedWishes) || parsedWishes < 0) {
+      setLogFormError('Primogems and wishes must be whole numbers of 0 or higher.')
+      return
+    }
+    if (!Number.isInteger(parsedPity) || parsedPity < 0 || parsedPity > 89) {
+      setLogFormError('Character pity must be a whole number between 0 and 89.')
+      return
+    }
+    if (!Number.isInteger(parsedWeaponPity) || parsedWeaponPity < 0 || parsedWeaponPity > 79) {
+      setLogFormError('Weapon pity must be a whole number between 0 and 79.')
       return
     }
     setIsSavingLog(true)
@@ -525,12 +547,12 @@ export default function Page() {
         body: JSON.stringify({
           date: storedDate,
           version: getVersionLabel(getEffectiveCurrentVersion()),
-          primos: Number(primos),
-          wishes: Number(wishes),
-          pity: Number(pity),
+          primos: parsedPrimos,
+          wishes: parsedWishes,
+          pity: parsedPity,
           guaranteed,
           capturingRadianceCounter: Number(capturingRadianceCounter),
-          weaponPity: Number(weaponPity),
+          weaponPity: parsedWeaponPity,
           fatePoints: Number(fatePoints),
         }),
       })
@@ -595,12 +617,12 @@ export default function Page() {
               <Plus className="size-4" /> Create your first goal
             </Link>
           </div>
-          {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
         </div>
         {showLogForm && (
           <LogForm
             onSubmit={addLog}
-            onClose={() => setShowLogForm(false)}
+            onClose={() => { if (!isSavingLog) setShowLogForm(false) }}
             isSaving={isSavingLog}
             error={logFormError}
             previousTotalWishes={activeLogs.length > 0 ? Math.floor(current.primos / 160) + current.wishes : null}
@@ -655,7 +677,7 @@ export default function Page() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto md:flex-nowrap">
             <GoalSelector
               goals={goals}
               selectedGoal={activeGoal}
@@ -664,7 +686,7 @@ export default function Page() {
             <button
               type="button"
               onClick={openLogForm}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-md transition-transform hover:-translate-y-0.5 active:translate-y-0"
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-md transition-transform hover:-translate-y-0.5 active:translate-y-0"
             >
               <Plus className="size-4" /> Log today
             </button>
@@ -1083,7 +1105,7 @@ export default function Page() {
       {showLogForm && (
         <LogForm
           onSubmit={addLog}
-          onClose={() => setShowLogForm(false)}
+          onClose={() => { if (!isSavingLog) setShowLogForm(false) }}
           isSaving={isSavingLog}
           error={logFormError}
           previousTotalWishes={activeLogs.length > 0 ? Math.floor(current.primos / 160) + current.wishes : null}
@@ -1151,14 +1173,14 @@ function GoalSelector({
   const currentMeta = statusMeta(selectedGoal.status)
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative min-w-0 flex-1 sm:flex-none">
       <button
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Selected goal: ${selectedGoal.name} (${currentMeta.label})`}
         onClick={() => setOpen((value) => !value)}
-        className={`inline-flex h-10 min-w-[220px] max-w-[300px] items-center justify-between gap-2.5 rounded-xl border px-3 text-sm font-semibold shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+        className={`inline-flex h-10 w-full items-center justify-between gap-2.5 rounded-xl border px-3 text-sm font-semibold shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:min-w-[220px] sm:max-w-[300px] ${
           selectedGoal.status === 'active'
             ? 'border-border/80 bg-card hover:border-accent/45'
             : selectedGoal.status === 'completed'
@@ -1934,7 +1956,7 @@ function LogForm({
 
   return (
     <Modal title="Log Savings" eyebrow="Daily Entry" onClose={onClose}>
-      <form onSubmit={onSubmit} className="mt-4 grid gap-5">
+      <form noValidate onSubmit={onSubmit} className="mt-4 grid gap-5">
         <section className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="eyebrow">Today's balance</p>
@@ -2081,8 +2103,9 @@ function LogForm({
         <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col-reverse gap-2 border-t border-border bg-card/95 px-6 py-4 sm:flex-row sm:justify-end">
           <button
             type="button"
+            disabled={isSaving}
             onClick={onClose}
-            className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted"
+            className="rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
           >
             Cancel
           </button>
