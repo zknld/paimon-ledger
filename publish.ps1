@@ -5,6 +5,7 @@ param(
     [string]$GitHubApiUrl = "https://api.github.com",
     [string]$GitHubRemote = "github",
     [string]$Registry = "git.sparklebox.net",
+    [string]$GitHubRegistry = "ghcr.io",
     [switch]$SkipGitHub,
     [switch]$Force
 )
@@ -208,12 +209,20 @@ if ($ghRepoParts.Count -ne 2 -or [string]::IsNullOrWhiteSpace($ghRepoParts[0]) -
 $githubOwner = $ghRepoParts[0]
 $githubRepoName = $ghRepoParts[1]
 $githubRepository = "$githubOwner/$githubRepoName"
+$githubImageRepository = $githubRepository.ToLowerInvariant()
 
 if ($version -notmatch '^\d+\.\d+\.\d+(?:[AB]|-dev)?$') {
     throw "VERSION must use MAJOR.MINOR.PATCH, optionally suffixed with A, B, or -dev"
 }
 
 $isDevVersion = $version -match '-dev$'
+$publishGitHubRegistry = -not $SkipGitHub -and (
+    -not $isDevVersion -or -not [string]::IsNullOrWhiteSpace($githubToken)
+)
+if ($isDevVersion -and -not $SkipGitHub -and -not $publishGitHubRegistry) {
+    Write-Warning "Omitiendo GitHub Container Registry para la versión de desarrollo: GITHUB_TOKEN no está configurado."
+}
+
 if (-not $isDevVersion) {
     if ([string]::IsNullOrWhiteSpace($forgejoToken)) {
         throw "FORGEJO_TOKEN is required in $PrivateEnvFile"
@@ -224,7 +233,15 @@ if (-not $isDevVersion) {
 }
 
 $registryHost = ($Registry.Trim() -replace '^https?://', '').TrimEnd('/')
+if ([string]::IsNullOrWhiteSpace($GitHubRegistry)) {
+    throw "GitHubRegistry must be a non-empty registry host"
+}
+$githubRegistryHost = ($GitHubRegistry.Trim() -replace '^https?://', '').TrimEnd('/')
+if ([string]::IsNullOrWhiteSpace($githubRegistryHost)) {
+    throw "GitHubRegistry must be a non-empty registry host"
+}
 $baseImage = "$registryHost/$imageRepository"
+$githubBaseImage = "$githubRegistryHost/$githubImageRepository"
 $channelTag = if (-not $isDevVersion) { Get-ChannelTag $version }
 $releaseNotesPath = Join-Path $projectRoot ".changelog\$version.md"
 
@@ -330,7 +347,7 @@ if (-not $isDevVersion) {
 }
 
 # =========================================================
-#  DOCKER (SOLO FORGEJO REGISTRY - NUNCA GITHUB / GHCR)
+#  DOCKER (FORGEJO REGISTRY + GITHUB CONTAINER REGISTRY)
 # =========================================================
 Write-Host "Checking Docker Buildx..."
 docker buildx version *> $null
@@ -344,10 +361,24 @@ if ($LASTEXITCODE -ne 0) {
     throw "Docker login failed for $registryHost"
 }
 
+if ($publishGitHubRegistry) {
+    Write-Host "Logging into GitHub Container Registry $githubRegistryHost..."
+    $githubToken | docker login $githubRegistryHost --username $githubOwner --password-stdin
+    if ($LASTEXITCODE -ne 0) {
+        throw "Docker login failed for GitHub Container Registry $githubRegistryHost"
+    }
+}
+
 if (-not $Force) {
     $versionImageReference = "${baseImage}:$version"
     if (Test-RemoteDockerImage $versionImageReference) {
         throw "Docker image tag already exists: $versionImageReference. Use -Force to replace it."
+    }
+    if ($publishGitHubRegistry) {
+        $githubVersionImageReference = "${githubBaseImage}:$version"
+        if (Test-RemoteDockerImage $githubVersionImageReference) {
+            throw "Docker image tag already exists: $githubVersionImageReference. Use -Force to replace it."
+        }
     }
 }
 
@@ -355,17 +386,31 @@ $buildArgs = @(
     "--provenance=false",
     "--sbom=false",
     "--build-arg", "APP_VERSION=$version",
-    "--tag", "${baseImage}:$version"
+    "--build-arg", "GITHUB_REPOSITORY=$githubRepository"
 )
+$imageTags = @("${baseImage}:$version")
 if (-not $isDevVersion) {
-    $buildArgs += @("--tag", "${baseImage}:$channelTag")
+    $imageTags += "${baseImage}:$channelTag"
+}
+if ($publishGitHubRegistry) {
+    $imageTags += "${githubBaseImage}:$version"
+    if (-not $isDevVersion) {
+        $imageTags += "${githubBaseImage}:$channelTag"
+    }
+}
+foreach ($imageTag in $imageTags) {
+    $buildArgs += @("--tag", $imageTag)
 }
 $buildArgs += @(
     "--push",
     $projectRoot
 )
 
-Write-Host "Building and pushing Docker image tags to Forgejo registry ($registryHost)..."
+if ($publishGitHubRegistry) {
+    Write-Host "Building and pushing Docker image tags to Forgejo ($registryHost) and GitHub Container Registry ($githubRegistryHost)..."
+} else {
+    Write-Host "Building and pushing Docker image tags to Forgejo registry ($registryHost)..."
+}
 docker buildx build @buildArgs
 if ($LASTEXITCODE -ne 0) {
     throw "Docker Buildx build/push failed with exit code $LASTEXITCODE"
@@ -373,6 +418,9 @@ if ($LASTEXITCODE -ne 0) {
 
 if ($isDevVersion) {
     Write-Host "Development image published to Forgejo: ${baseImage}:$version"
+    if ($publishGitHubRegistry) {
+        Write-Host "Development image published to GitHub Container Registry: ${githubBaseImage}:$version"
+    }
     return
 }
 
@@ -554,8 +602,11 @@ Write-Host "Forgejo project: $($ForgejoUrl.TrimEnd('/'))/$normalizedRepository"
 Write-Host "Forgejo release: $forgejoReleasePageUrl"
 Write-Host "Forgejo container: ${baseImage}:$version"
 Write-Host "Forgejo channel: ${baseImage}:$channelTag"
+if ($publishGitHubRegistry) {
+    Write-Host "GitHub container: ${githubBaseImage}:$version"
+    Write-Host "GitHub channel: ${githubBaseImage}:$channelTag"
+}
 if (-not $SkipGitHub) {
     Write-Host "GitHub project: https://github.com/$githubRepository"
     Write-Host "GitHub release: $githubReleasePageUrl"
-    Write-Host "GitHub container: none (skipped by design)"
 }

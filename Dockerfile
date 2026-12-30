@@ -63,8 +63,10 @@ USER root
 EXPOSE 3000
 
 ARG APP_VERSION=2.0.4
+ARG GITHUB_REPOSITORY=zknld/paimon-ledger
 ENV APP_VERSION=${APP_VERSION}
 LABEL org.opencontainers.image.version=${APP_VERSION}
+LABEL org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}"
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health', { signal: AbortSignal.timeout(4000) }).then(async (r) => process.exit(r.ok && (await r.json()).status === 'ok' ? 0 : 1)).catch(() => process.exit(1))"

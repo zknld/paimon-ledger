@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { isUpdateAvailable, parseLatestRelease } from '@/lib/release-check'
 
-const RELEASES_FEED_URL = 'https://git.sparklebox.net/sparkle/paimon-ledger/-/releases.atom'
+const RELEASES_FEED_URL = 'https://github.com/zknld/paimon-ledger/releases.atom'
 
 export async function GET(request: Request) {
   const currentVersion = new URL(request.url).searchParams.get('current') ?? ''

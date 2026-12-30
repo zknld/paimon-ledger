@@ -338,11 +338,11 @@ export function Sidebar({ activeView }: SidebarProps) {
             {appVersion === 'dev' ? (
               <span className="min-w-0 truncate">{interpolate(t.sidebar.versionLabel, { version: appVersion })}</span>
             ) : (
-              <a href={`https://git.sparklebox.net/sparkle/paimon-ledger/releases/tag/${encodeURIComponent(appVersion)}`} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate transition-colors hover:text-foreground">
+              <a href={`https://github.com/zknld/paimon-ledger/releases/tag/${encodeURIComponent(appVersion)}`} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate transition-colors hover:text-foreground">
                 {interpolate(t.sidebar.versionLabel, { version: appVersion })}
               </a>
             )}
-            <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noopener noreferrer" aria-label={t.sidebar.openRepository} title={t.sidebar.openRepository} className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
+            <a href="https://github.com/zknld/paimon-ledger" target="_blank" rel="noopener noreferrer" aria-label={t.sidebar.openRepository} title={t.sidebar.openRepository} className="grid size-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-card hover:text-foreground">
               <ExternalLink className="size-3.5" />
             </a>
           </div>
@@ -353,7 +353,7 @@ export function Sidebar({ activeView }: SidebarProps) {
             </a>
           )}
           <p className="mt-1 text-[11px] text-muted-foreground/80">
-            {t.sidebar.byAuthor} <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-foreground">Sparkle</a>
+            {t.sidebar.byAuthor} <a href="https://github.com/zknld" target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-foreground">Sparkle</a>
           </p>
         </div>
       </aside>

@@ -6,7 +6,7 @@
 
 Paimon's Ledger is a self-hosted savings planner for Genshin Impact. Set character and weapon goals, keep a history of your Primogems, wishes, and banner pity, and see how your current savings compare with your plans.
 
-[What it does](#what-it-does) · [Docker Compose](#docker-compose) · [Data & forecasts](#data-and-forecasts) · [Project info](#project-information) · [Forgejo](https://git.sparklebox.net/sparkle/paimon-ledger)
+[What it does](#what-it-does) · [Docker Compose](#docker-compose) · [Data & forecasts](#data-and-forecasts) · [Project info](#project-information) · [GitHub](https://github.com/zknld/paimon-ledger)
 
 </div>
 
@@ -22,7 +22,7 @@ Paimon's Ledger is a self-hosted savings planner for Genshin Impact. Set charact
 > *More Metatron, less Phanes — give me servers and networks to manage, not code to write.*
 
 > [!NOTE]
-> **Repository and Docker image:** The primary repository is hosted on [Forgejo](https://git.sparklebox.net/sparkle/paimon-ledger), where releases and a Docker image are published. The Forgejo host is accessible only from Spain, and access is not guaranteed for every user there. This is a personal, non-production service and is not intended for general public use. If you cannot access the published image, use the separate `docker-compose.local.yaml` to build from the included `Dockerfile`.
+> **Repository and Docker image:** The project is hosted on [GitHub](https://github.com/zknld/paimon-ledger), with releases and the published container image on GitHub Container Registry at `ghcr.io/zknld/paimon-ledger`. The image package must be public for anonymous pulls; if it is private, authenticate to `ghcr.io` before starting Compose. This is a personal, non-production service and is not intended for general public use. If you cannot access the published image, use the separate `docker-compose.local.yaml` to build from the included `Dockerfile`.
 
 ## What it does
 
@@ -39,7 +39,7 @@ Paimon's Ledger is a self-hosted savings planner for Genshin Impact. Set charact
 
 ### Management & updates
 - **Data control:** Export and restore JSON backups, manage forecast settings, or delete this installation's saved tracker data.
-- **Release checks:** Check the Forgejo release feed for newer versions. The app links to available releases and shows a **What's New** dialog after an update; an unavailable feed does not prevent normal app use.
+- **Release checks:** The app can show links to available releases and a **What's New** dialog after an update; an unavailable release feed does not prevent normal app use.
 
 ## Docker Compose
 
@@ -50,6 +50,10 @@ Paimon's Ledger is a self-hosted savings planner for Genshin Impact. Set charact
 ### Requirements
 
 Docker Engine and the Docker Compose plugin (Compose v2).
+
+### Publishing
+
+The `publish.ps1` release flow publishes version and channel tags to GitHub Container Registry. Its `GITHUB_TOKEN` must have GitHub Packages write access and access to the repository. Make the package public to allow anonymous pulls.
 
 ### Install
 
@@ -67,7 +71,7 @@ Docker Engine and the Docker Compose plugin (Compose v2).
 
 | Setting | Details |
 | --- | --- |
-| **Published image** | `docker-compose.yaml` uses the published `stable` image |
+| **Published image** | `ghcr.io/zknld/paimon-ledger:stable` |
 | **Local build** | `docker-compose.local.yaml` builds `paimons-ledger:local` from the included `Dockerfile` |
 | **Port** | Publishes port `3000` |
 | **Authentication** | One password for the entire installation; there are no separate user accounts |
@@ -119,6 +123,7 @@ If using a trusted reverse proxy, you may set `APP_TRUSTED_CLIENT_IP_HEADER` in 
 
 | | |
 | --- | --- |
+| **Repository** | [GitHub](https://github.com/zknld/paimon-ledger) |
 | **Release history** | See the [changelog](CHANGELOG.md) |
 | **License** | Original code licensed under the GNU Affero General Public License v3.0 ([AGPL-3.0](LICENSE)). Third-party software and materials remain subject to their own licenses. |
 | **Copyright** | Copyright (C) 2026 Sparkle. |

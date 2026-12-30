@@ -5,28 +5,32 @@ import { isUpdateAvailable, parseLatestRelease } from './release-check.ts'
 const releaseFeed = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <entry>
-    <id>https://git.sparklebox.net/sparkle/paimon-ledger/-/releases/1.8.5</id>
-    <link href="https://git.sparklebox.net/sparkle/paimon-ledger/-/releases/1.8.5" />
+    <id>https://github.com/zknld/paimon-ledger/releases/tag/1.8.5</id>
+    <link href="https://github.com/zknld/paimon-ledger/releases/tag/1.8.5" />
     <title>sparkle/paimon-ledger 1.8.5</title>
   </entry>
   <entry>
-    <id>https://git.sparklebox.net/sparkle/paimon-ledger/-/releases/1.8.4</id>
-    <link href="https://git.sparklebox.net/sparkle/paimon-ledger/-/releases/1.8.4" />
+    <id>https://github.com/zknld/paimon-ledger/releases/tag/1.8.4</id>
+    <link href="https://github.com/zknld/paimon-ledger/releases/tag/1.8.4" />
     <title>sparkle/paimon-ledger 1.8.4</title>
   </entry>
 </feed>`
 
-test('parses the newest Atom release and its trusted GitLab URL', () => {
+test('parses the newest Atom release and its trusted GitHub URL', () => {
   assert.deepEqual(parseLatestRelease(releaseFeed), {
     version: '1.8.5',
-    url: 'https://git.sparklebox.net/sparkle/paimon-ledger/-/releases/1.8.5',
+    url: 'https://github.com/zknld/paimon-ledger/releases/tag/1.8.5',
   })
 })
 
 test('ignores malformed feeds, invalid release titles, and external release links', () => {
   assert.equal(parseLatestRelease('<feed><entry>'), null)
   assert.equal(parseLatestRelease('<feed><entry><title>development build</title></entry></feed>'), null)
-  assert.equal(parseLatestRelease(releaseFeed.replace('<link href="https://git.sparklebox.net/sparkle/paimon-ledger/-/releases/1.8.5" />', '<link href="https://example.com/release" />')), null)
+  assert.equal(parseLatestRelease(releaseFeed.replace('<link href="https://github.com/zknld/paimon-ledger/releases/tag/1.8.5" />', '<link href="https://example.com/release" />')), null)
+  assert.equal(parseLatestRelease(releaseFeed.replace(
+    '<link href="https://github.com/zknld/paimon-ledger/releases/tag/1.8.5" />',
+    '<link href="https://github.com/other/project/releases/tag/1.8.5" />',
+  )), null)
 })
 
 test('uses semantic version ordering and suppresses equal or older releases', () => {

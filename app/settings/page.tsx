@@ -807,10 +807,10 @@ export default function SettingsPage() {
                     {t.settings.estimateDescription}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t border-border/60 pt-3 text-xs">
-                    <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline">
+                    <a href="https://github.com/zknld/paimon-ledger" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline">
                       {t.settings.repository} <ExternalLink className="size-3.5" />
                     </a>
-                    <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline">
+                    <a href="https://github.com/zknld" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline">
                       Sparkle <ExternalLink className="size-3.5" />
                     </a>
                   </div>

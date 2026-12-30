@@ -25,7 +25,7 @@ const atomParser = new XMLParser({
 })
 
 const releaseTitleVersion = /(?:^|\s)(v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/
-const releasesPath = '/sparkle/paimon-ledger/-/releases/'
+const releasesPath = '/zknld/paimon-ledger/releases/tag/'
 
 export type LatestRelease = {
   version: string
@@ -53,7 +53,7 @@ export function parseLatestRelease(feedXml: string): LatestRelease | null {
 
   try {
     const releaseUrl = new URL(href)
-    if (releaseUrl.origin !== 'https://git.sparklebox.net' || !releaseUrl.pathname.startsWith(releasesPath)) return null
+    if (releaseUrl.origin !== 'https://github.com' || !releaseUrl.pathname.startsWith(releasesPath)) return null
     return { version, url: releaseUrl.toString() }
   } catch {
     return null
