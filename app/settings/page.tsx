@@ -18,7 +18,8 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { AppDialog } from '@/components/app-dialog'
-import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
+import { LanguageSwitcher, notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/components/sidebar'
+import { interpolate, useLanguage } from '@/lib/i18n/context'
 import {
   getWin50Percent,
   hasPersonalGachaStats,
@@ -58,11 +59,12 @@ function toNumber(value: string, fallback: number | undefined) {
   return Number.isFinite(parsed) ? parsed : fallback
 }
 
-function formatPercent(probability: number, maximumFractionDigits = 1) {
-  return new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits }).format(probability)
-}
-
-function inspectBackupPreview(fileName: string, contents: string): PendingImport {
+function inspectBackupPreview(
+  fileName: string,
+  contents: string,
+  invalidJsonObjectMessage: string,
+  unknownFormatMessage: string,
+): PendingImport {
   const parsed = JSON.parse(contents) as {
     format?: unknown
     version?: unknown
@@ -71,7 +73,7 @@ function inspectBackupPreview(fileName: string, contents: string): PendingImport
     settings?: unknown
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('The selected file is not a valid JSON object.')
+    throw new Error(invalidJsonObjectMessage)
   }
   const goals = Array.isArray(parsed.goals) ? parsed.goals : []
   const legacyLogCount = goals.reduce<number>((total, goal) => {
@@ -84,7 +86,7 @@ function inspectBackupPreview(fileName: string, contents: string): PendingImport
   const formatLabel =
     typeof parsed.format === 'string'
       ? `${parsed.format}${typeof parsed.version === 'number' ? ` (v${parsed.version})` : ''}`
-      : 'Unknown JSON format'
+      : unknownFormatMessage
 
   return {
     fileName,
@@ -97,6 +99,7 @@ function inspectBackupPreview(fileName: string, contents: string): PendingImport
 }
 
 export default function SettingsPage() {
+  const { t, formatNumber } = useLanguage()
   const fileInput = useRef<HTMLInputElement>(null)
   const hasUnsavedProfileChanges = useRef(false)
   const settingsSnapshotRef = useRef('')
@@ -120,7 +123,10 @@ export default function SettingsPage() {
       if (hasUnsavedProfileChanges.current) return
       try {
         const response = await fetch('/api/profile', { cache: 'no-store' })
-        if (!response.ok) return
+        if (!response.ok) {
+          if (active) setError(t.settings.profileLoadError)
+          return
+        }
         const loaded = (await response.json()) as UserSettings
         if (!active || hasUnsavedProfileChanges.current) return
         const normalized: UserSettings = {
@@ -134,7 +140,7 @@ export default function SettingsPage() {
         settingsSnapshotRef.current = snapshot
         setSettings(normalized)
       } catch {
-        // Keep current defaults when profile cannot be fetched.
+        if (active) setError(t.settings.profileLoadError)
       }
     }
 
@@ -144,7 +150,7 @@ export default function SettingsPage() {
       active = false
       window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, loadSettings)
     }
-  }, [])
+  }, [t.settings.profileLoadError])
 
   function updateNumericField(group: 'characterStats' | 'weaponStats', field: keyof UserStatsConfig, rawValue: string) {
     hasUnsavedProfileChanges.current = true
@@ -199,14 +205,13 @@ export default function SettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(backup),
       })
-      const result = (await response.json().catch(() => ({}))) as { error?: string }
-      if (!response.ok) throw new Error(result.error ?? 'Could not save your settings.')
+      if (!response.ok) throw new Error(t.settings.saveSettingsError)
       hasUnsavedProfileChanges.current = false
       settingsSnapshotRef.current = JSON.stringify(nextSettings)
       notifySidebarDataChanged()
-      setStatus('Personal banner statistics saved.')
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not save your settings.')
+      setStatus(t.settings.saveStatisticsSuccess)
+    } catch {
+      setError(t.settings.saveSettingsError)
     } finally {
       setLoading(false)
     }
@@ -218,7 +223,7 @@ export default function SettingsPage() {
     setError('')
     try {
       const response = await fetch('/api/backup')
-      if (!response.ok) throw new Error('Could not create the backup.')
+      if (!response.ok) throw new Error(t.settings.createBackupError)
       const backup = await response.json()
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
@@ -227,9 +232,9 @@ export default function SettingsPage() {
       link.download = `paimons-ledger-${new Date().toISOString().slice(0, 10)}.json`
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setStatus('Backup exported successfully.')
-    } catch (exportError) {
-      setError(exportError instanceof Error ? exportError.message : 'Could not export the backup.')
+      setStatus(t.settings.exportSuccess)
+    } catch {
+      setError(t.settings.exportBackupError)
     } finally {
       setLoading(false)
     }
@@ -242,16 +247,21 @@ export default function SettingsPage() {
     setError('')
     setStatus('')
     if (file.size > 10 * 1024 * 1024) {
-      setError('The selected backup file is too large (maximum 10 MB).')
+      setError(t.settings.fileTooLarge)
       return
     }
     try {
       const contents = await file.text()
-      const preview = inspectBackupPreview(file.name, contents)
+      const preview = inspectBackupPreview(
+        file.name,
+        contents,
+        t.settings.invalidJsonObject,
+        t.settings.unknownJsonFormat,
+      )
       setImportAcknowledged(false)
       setPendingImport(preview)
-    } catch (parseError) {
-      setError(parseError instanceof Error ? `Could not read backup file: ${parseError.message}` : 'The selected file is not valid JSON.')
+    } catch {
+      setError(t.settings.invalidBackup)
     }
   }
 
@@ -266,16 +276,19 @@ export default function SettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: pendingImport.contents,
       })
-      const result = (await response.json().catch(() => ({}))) as { error?: string; imported?: number }
-      if (!response.ok) throw new Error(result.error ?? 'Could not restore the backup.')
+      const result = (await response.json().catch(() => ({}))) as { imported?: number }
+      if (!response.ok) throw new Error(t.settings.restoreBackupError)
       hasUnsavedProfileChanges.current = false
       settingsSnapshotRef.current = ''
       setPendingImport(null)
       setImportAcknowledged(false)
       notifySidebarDataChanged()
-      setStatus(`Backup restored: imported ${result.imported ?? 0} goal${result.imported === 1 ? '' : 's'}.`)
-    } catch (importError) {
-      setError(importError instanceof Error ? importError.message : 'Could not restore the backup.')
+      setStatus(interpolate(t.settings.restoredGoals, {
+        count: formatNumber(result.imported ?? 0),
+        plural: result.imported === 1 ? '' : 's',
+      }))
+    } catch {
+      setError(t.settings.restoreBackupError)
     } finally {
       setLoading(false)
     }
@@ -289,7 +302,7 @@ export default function SettingsPage() {
     try {
       const response = await fetch('/api/backup', { method: 'DELETE' })
       if (!response.ok) {
-        setError('Could not delete all data.')
+        setError(t.settings.deleteAllError)
         return
       }
       hasUnsavedProfileChanges.current = false
@@ -298,9 +311,9 @@ export default function SettingsPage() {
       setShowDeleteDialog(false)
       setDeleteConfirmText('')
       notifySidebarDataChanged()
-      setStatus('All data has been permanently deleted.')
+      setStatus(t.settings.deleteAllSuccess)
     } catch {
-      setError('Could not reach the server. Please try again.')
+      setError(t.settings.serverError)
     } finally {
       setLoading(false)
     }
@@ -312,53 +325,63 @@ export default function SettingsPage() {
     setLogoutError('')
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' })
-      if (!response.ok) throw new Error('Could not sign out.')
+      if (!response.ok) throw new Error(t.settings.signOutError)
       window.location.replace('/login')
     } catch {
-      setLogoutError('Could not sign out. Please try again.')
+      setLogoutError(t.settings.signOutError)
       setIsLoggingOut(false)
     }
   }
 
   const effectiveCharWinRate = getWin50Percent(settings.characterStats)
   const effectiveWeaponWinRate = getWin50Percent(settings.weaponStats)
-  const levelTwoRescueText = formatPercent(CAPTURING_RADIANCE_LEVEL_TWO_RATE, 1)
-  const levelTwoTotalText = formatPercent(CAPTURING_RADIANCE_LEVEL_TWO_TOTAL_RATE, 1)
+  const levelTwoRescueText = formatNumber(CAPTURING_RADIANCE_LEVEL_TWO_RATE, {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  })
+  const levelTwoTotalText = formatNumber(CAPTURING_RADIANCE_LEVEL_TWO_TOTAL_RATE, {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  })
 
   const radianceStates = [
     {
       state: '0',
-      badge: '0% rescue',
-      featuredTotal: '50.0% featured',
-      title: 'Standard odds',
-      description: 'After winning a 50/50 at State 1 or 0. Normal 50/50 with no Capturing Radiance bonus.',
+      badge: t.settings.rescueAtStart,
+      featuredTotal: interpolate(t.settings.featuredProbability, {
+        chance: formatNumber(CHARACTER_FEATURED_RATE, { style: 'percent', minimumFractionDigits: 1 }),
+      }),
+      title: t.settings.standardOdds,
+      description: t.settings.standardOddsDescription,
       accentClass: 'border-border bg-background/40',
       badgeClass: 'bg-muted text-muted-foreground',
     },
     {
       state: '1',
-      badge: '0% rescue · Start',
-      featuredTotal: '50.0% featured',
-      title: 'Default starting state',
-      description: 'Initial state for new accounts and where the counter resets right after Capturing Radiance triggers.',
+      badge: t.settings.rescueStart,
+      featuredTotal: interpolate(t.settings.featuredProbability, {
+        chance: formatNumber(CHARACTER_FEATURED_RATE, { style: 'percent', minimumFractionDigits: 1 }),
+      }),
+      title: t.settings.defaultStartingState,
+      description: t.settings.defaultStateDescription,
       accentClass: 'border-border bg-background/40',
       badgeClass: 'bg-muted text-foreground',
     },
     {
       state: '2',
-      badge: `~${levelTwoRescueText} rescue`,
-      featuredTotal: `~${levelTwoTotalText} featured`,
-      title: 'Small rescue chance',
-      description: `After 2 losses in a row. On your next missed 50/50, Radiance has a ~${levelTwoRescueText} chance to save it.`,
+      badge: interpolate(t.settings.rescueChance, { chance: `~${levelTwoRescueText}` }),
+      featuredTotal: interpolate(t.settings.featuredProbability, { chance: `~${levelTwoTotalText}` }),
+      title: t.settings.smallRescueChance,
+      description: interpolate(t.settings.afterTwoLosses, { chance: levelTwoRescueText }),
       accentClass: 'border-accent-secondary/35 bg-accent-secondary/[0.07]',
       badgeClass: 'border border-accent-secondary/30 bg-accent-secondary/15 text-accent-secondary',
     },
     {
       state: '3',
-      badge: '100% rescue',
-      featuredTotal: '100% featured',
-      title: 'Guaranteed featured 5★',
-      description: 'After 3 losses in a row. Your next 50/50 is guaranteed to trigger Capturing Radiance and give the featured character.',
+      badge: t.settings.rescueOneHundred,
+      featuredTotal: t.settings.featuredOneHundred,
+      title: t.settings.guaranteedFeaturedFiveStar,
+      description: t.settings.guaranteedRadianceDescription,
       accentClass: 'border-emerald-500/35 bg-emerald-500/[0.07]',
       badgeClass: 'border border-emerald-500/30 bg-emerald-500/15 text-emerald-300',
     },
@@ -368,11 +391,19 @@ export default function SettingsPage() {
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-[1280px] px-5 py-6 sm:px-8 lg:px-10 lg:py-9">
         <header className="border-b border-border/70 pb-6">
-          <p className="eyebrow">Preferences</p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">Settings</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-            Tune forecast rates, understand how Capturing Radiance works, and manage your JSON backups safely.
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="eyebrow">{t.settings.preferences}</p>
+              <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">{t.settings.pageTitle}</h1>
+              <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+                {t.settings.pageDescription}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-card/70 px-3 py-2">
+              <span className="text-xs font-medium text-muted-foreground">{t.common.language}</span>
+              <LanguageSwitcher />
+            </div>
+          </div>
         </header>
 
         {(status || error) && (
@@ -393,7 +424,7 @@ export default function SettingsPage() {
               }}
               className="shrink-0 text-xs font-semibold hover:underline"
             >
-              Dismiss
+              {t.settings.dismissMessage}
             </button>
           </div>
         )}
@@ -407,10 +438,10 @@ export default function SettingsPage() {
                   <Sparkles className="size-5" />
                 </span>
                 <div>
-                  <p className="eyebrow">1 · Personal Statistics</p>
-                  <h2 className="mt-1 font-display text-xl font-bold">Personal banner history</h2>
+                  <p className="eyebrow">{t.settings.personalStatistics}</p>
+                  <h2 className="mt-1 font-display text-xl font-bold">{t.settings.bannerHistory}</h2>
                   <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                    Log your past pull stats if you want custom forecasts. Leave any rate blank to use HoYoverse's official default odds.
+                    {t.settings.bannerHistoryDescription}
                   </p>
                 </div>
               </div>
@@ -420,7 +451,7 @@ export default function SettingsPage() {
                 className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-transform hover:-translate-y-0.5 disabled:opacity-50"
               >
                 <Save className="size-4" />
-                {loading ? 'Saving...' : 'Save statistics'}
+                {loading ? t.settings.saving : t.settings.saveStatistics}
               </button>
             </div>
 
@@ -428,12 +459,13 @@ export default function SettingsPage() {
             <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-accent-secondary/25 bg-accent-secondary/[0.06] px-4 py-3 text-xs leading-relaxed text-muted-foreground">
               <Info className="mt-0.5 size-4 shrink-0 text-accent-secondary" />
               <p>
-                <strong className="text-foreground">What actually changes your forecast?</strong> Only your{' '}
-                <strong className="text-foreground">Character 50/50 win rate</strong> and{' '}
-                <strong className="text-foreground">Weapon target success rate</strong> change projections.{' '}
-                <strong className="text-foreground">Total 5★</strong> and{' '}
-                <strong className="text-foreground">historical average pity</strong> are{' '}
-                <span className="underline decoration-dotted">for your reference only</span> and never alter the official soft-pity curve.
+                {interpolate(t.settings.forecastClarification, {
+                  characterRate: t.settings.characterWinRate,
+                  weaponRate: t.settings.weaponSuccessRate,
+                  totalFiveStars: t.settings.totalFiveStars,
+                  averagePity: t.settings.historicalAveragePity,
+                  referenceOnly: t.settings.referenceOnly,
+                })}
               </p>
             </div>
 
@@ -446,8 +478,8 @@ export default function SettingsPage() {
                       <UsersRound className="size-4" />
                     </span>
                     <div>
-                      <h3 className="text-base font-semibold">Characters</h3>
-                      <p className="text-xs text-muted-foreground">Event character banners</p>
+                      <h3 className="text-base font-semibold">{t.settings.characters}</h3>
+                      <p className="text-xs text-muted-foreground">{t.settings.characterBanners}</p>
                     </div>
                   </div>
                   <span
@@ -458,14 +490,18 @@ export default function SettingsPage() {
                     }`}
                   >
                     {effectiveCharWinRate !== undefined
-                      ? `Custom: ${effectiveCharWinRate.toFixed(1)}%`
-                      : `Standard: ${formatPercent(CHARACTER_FEATURED_RATE, 0)}`}
+                      ? interpolate(t.settings.customRate, {
+                          rate: formatNumber(effectiveCharWinRate, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+                        })
+                      : interpolate(t.settings.standardRate, {
+                          rate: formatNumber(CHARACTER_FEATURED_RATE, { style: 'percent', maximumFractionDigits: 0 }),
+                        })}
                   </span>
                 </div>
 
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <label className="field">
-                    <FieldLabel label="50/50 win rate %" tag="forecast" />
+                    <FieldLabel label={t.settings.winRateField} tag="forecast" />
                     <div className="flex gap-1.5">
                       <input
                         type="number"
@@ -474,13 +510,13 @@ export default function SettingsPage() {
                         max="100"
                         value={settings.characterStats.win50Percent ?? ''}
                         onChange={(event) => updateNumericField('characterStats', 'win50Percent', event.target.value)}
-                        placeholder="50 (default)"
+                        placeholder={t.settings.defaultFifty}
                         className="min-w-0 flex-1"
                       />
                       {settings.characterStats.win50Percent !== undefined && (
                         <button
                           type="button"
-                          title="Reset to standard 50%"
+                          title={t.settings.resetToFifty}
                           onClick={() => resetRateField('characterStats')}
                           className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-secondary text-muted-foreground hover:text-foreground"
                         >
@@ -490,27 +526,27 @@ export default function SettingsPage() {
                     </div>
                   </label>
                   <label className="field">
-                    <FieldLabel label="50/50 wins" tag="info" />
+                    <FieldLabel label={t.settings.wins} tag="info" />
                     <input
                       type="number"
                       min="0"
                       value={settings.characterStats.win50Wins ?? ''}
                       onChange={(event) => updateNumericField('characterStats', 'win50Wins', event.target.value)}
-                      placeholder="Optional"
+                      placeholder={t.settings.optional}
                     />
                   </label>
                   <label className="field">
-                    <FieldLabel label="Total 5★ pulled" tag="info" />
+                    <FieldLabel label={t.settings.totalPulled} tag="info" />
                     <input
                       type="number"
                       min="0"
                       value={settings.characterStats.totalFiveStars ?? ''}
                       onChange={(event) => updateNumericField('characterStats', 'totalFiveStars', event.target.value)}
-                      placeholder="Info only"
+                      placeholder={t.settings.infoOnly}
                     />
                   </label>
                   <label className="field">
-                    <FieldLabel label="Average pity" tag="info" />
+                    <FieldLabel label={t.settings.averagePity} tag="info" />
                     <input
                       type="number"
                       step="0.01"
@@ -518,12 +554,12 @@ export default function SettingsPage() {
                       max="89"
                       value={settings.characterStats.pityAverage ?? ''}
                       onChange={(event) => updateNumericField('characterStats', 'pityAverage', event.target.value)}
-                      placeholder="Info only"
+                      placeholder={t.settings.infoOnly}
                     />
                   </label>
                 </div>
                 <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-                  Total 5★ includes guaranteed pulls. Small sample sizes can skew your custom win rate—use 50% if unsure.
+                  {t.settings.sampleSizeNote}
                 </p>
               </section>
 
@@ -535,8 +571,8 @@ export default function SettingsPage() {
                       <Sword className="size-4" />
                     </span>
                     <div>
-                      <h3 className="text-base font-semibold">Weapons</h3>
-                      <p className="text-xs text-muted-foreground">Epitome Invocation banners</p>
+                      <h3 className="text-base font-semibold">{t.settings.weapons}</h3>
+                      <p className="text-xs text-muted-foreground">{t.settings.weaponBanners}</p>
                     </div>
                   </div>
                   <span
@@ -547,14 +583,18 @@ export default function SettingsPage() {
                     }`}
                   >
                     {effectiveWeaponWinRate !== undefined
-                      ? `Custom: ${effectiveWeaponWinRate.toFixed(1)}%`
-                      : `Standard: ${formatPercent(WEAPON_TARGET_RATE, 1)}`}
+                      ? interpolate(t.settings.customRate, {
+                          rate: formatNumber(effectiveWeaponWinRate, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+                        })
+                      : interpolate(t.settings.standardRate, {
+                          rate: formatNumber(WEAPON_TARGET_RATE, { style: 'percent', maximumFractionDigits: 1 }),
+                        })}
                   </span>
                 </div>
 
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <label className="field">
-                    <FieldLabel label="Target weapon rate %" tag="forecast" />
+                    <FieldLabel label={t.settings.targetWeaponRate} tag="forecast" />
                     <div className="flex gap-1.5">
                       <input
                         type="number"
@@ -563,13 +603,13 @@ export default function SettingsPage() {
                         max="100"
                         value={settings.weaponStats.win50Percent ?? ''}
                         onChange={(event) => updateNumericField('weaponStats', 'win50Percent', event.target.value)}
-                        placeholder="37.5 (default)"
+                        placeholder={t.settings.defaultWeaponRate}
                         className="min-w-0 flex-1"
                       />
                       {settings.weaponStats.win50Percent !== undefined && (
                         <button
                           type="button"
-                          title="Reset to standard 37.5%"
+                          title={t.settings.resetToWeaponRate}
                           onClick={() => resetRateField('weaponStats')}
                           className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-secondary text-muted-foreground hover:text-foreground"
                         >
@@ -579,27 +619,27 @@ export default function SettingsPage() {
                     </div>
                   </label>
                   <label className="field">
-                    <FieldLabel label="Target weapon wins" tag="info" />
+                    <FieldLabel label={t.settings.targetWeaponWins} tag="info" />
                     <input
                       type="number"
                       min="0"
                       value={settings.weaponStats.win50Wins ?? ''}
                       onChange={(event) => updateNumericField('weaponStats', 'win50Wins', event.target.value)}
-                      placeholder="Optional"
+                      placeholder={t.settings.optional}
                     />
                   </label>
                   <label className="field">
-                    <FieldLabel label="Total 5★ pulled" tag="info" />
+                    <FieldLabel label={t.settings.totalPulled} tag="info" />
                     <input
                       type="number"
                       min="0"
                       value={settings.weaponStats.totalFiveStars ?? ''}
                       onChange={(event) => updateNumericField('weaponStats', 'totalFiveStars', event.target.value)}
-                      placeholder="Info only"
+                      placeholder={t.settings.infoOnly}
                     />
                   </label>
                   <label className="field">
-                    <FieldLabel label="Average pity" tag="info" />
+                    <FieldLabel label={t.settings.averagePity} tag="info" />
                     <input
                       type="number"
                       step="0.01"
@@ -607,12 +647,12 @@ export default function SettingsPage() {
                       max="79"
                       value={settings.weaponStats.pityAverage ?? ''}
                       onChange={(event) => updateNumericField('weaponStats', 'pityAverage', event.target.value)}
-                      placeholder="Info only"
+                      placeholder={t.settings.infoOnly}
                     />
                   </label>
                 </div>
                 <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-                  Applies when pulling a 5★ without a Fate Point. With 1 Fate Point, your chosen weapon is always guaranteed.
+                  {t.settings.weaponRateNote}
                 </p>
               </section>
             </div>
@@ -622,16 +662,17 @@ export default function SettingsPage() {
           <section aria-labelledby="cr-guide-title" className="panel p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/70 pb-4">
               <div>
-                <p className="eyebrow text-accent-secondary">2 · Capturing Radiance Guide</p>
-                <h2 id="cr-guide-title" className="mt-1 font-display text-xl font-bold">How the 0–3 loss counter works</h2>
+                <p className="eyebrow text-accent-secondary">{t.settings.radianceGuide}</p>
+                <h2 id="cr-guide-title" className="mt-1 font-display text-xl font-bold">{t.settings.radianceHowItWorks}</h2>
                 <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                  Capturing Radiance protects you from long 50/50 losing streaks on character banners. Using the calibrated{' '}
-                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">r₂ = 1/22</code> model, the long-run featured chance converges to{' '}
-                  <strong className="text-foreground">~55% overall</strong>. (Weapon banners do not use this system.)
+                  {interpolate(t.settings.radianceDescription, {
+                    model: 'r₂ = 1/22',
+                    chance: t.settings.globalRate,
+                  })}
                 </p>
               </div>
               <span className="shrink-0 rounded-full border border-accent-secondary/30 bg-accent-secondary/10 px-3 py-1 text-xs font-semibold text-accent-secondary">
-                ~55% global rate
+                {t.settings.globalRate}
               </span>
             </div>
 
@@ -640,7 +681,9 @@ export default function SettingsPage() {
                 <div key={item.state} className={`flex flex-col justify-between rounded-xl border p-4 ${item.accentClass}`}>
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-2xl font-bold text-foreground">State {item.state}</span>
+                      <span className="font-display text-2xl font-bold text-foreground">
+                        {interpolate(t.settings.state, { state: formatNumber(Number(item.state)) })}
+                      </span>
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${item.badgeClass}`}>
                         {item.badge}
                       </span>
@@ -656,20 +699,20 @@ export default function SettingsPage() {
             </div>
 
             <div className="mt-4 grid gap-2 rounded-xl border border-border/60 bg-background/35 p-4 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
-              <p><strong className="text-foreground">Win a 50/50:</strong> Counter goes down by 1 (minimum 0).</p>
-              <p><strong className="text-foreground">Lose without rescue:</strong> Counter goes up by 1 (maximum 3).</p>
-              <p><strong className="text-foreground">Radiance triggers:</strong> Counter resets back to 1.</p>
-              <p><strong className="text-foreground">Guaranteed 5★:</strong> Counter stays unchanged.</p>
+              <p><strong className="text-foreground">{t.settings.winFiftyHeading}</strong> {t.settings.winFiftyDetail}</p>
+              <p><strong className="text-foreground">{t.settings.loseFiftyHeading}</strong> {t.settings.loseFiftyDetail}</p>
+              <p><strong className="text-foreground">{t.settings.radianceTriggersHeading}</strong> {t.settings.radianceTriggersDetail}</p>
+              <p><strong className="text-foreground">{t.settings.guaranteedFiveHeading}</strong> {t.settings.guaranteedFiveDetail}</p>
             </div>
           </section>
 
           {/* SECTION 3: JSON BACKUPS */}
           <section aria-labelledby="data-management-title" className="panel p-5 sm:p-6">
             <div className="border-b border-border/70 pb-4">
-              <p className="eyebrow">3 · JSON Backups</p>
-              <h2 id="data-management-title" className="mt-1 font-display text-xl font-bold">Export & restore your data</h2>
+              <p className="eyebrow">{t.settings.backups}</p>
+              <h2 id="data-management-title" className="mt-1 font-display text-xl font-bold">{t.settings.exportRestore}</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Save a local JSON snapshot containing all goals, characters, logbook entries, and personal statistics.
+                {t.settings.backupDescription}
               </p>
             </div>
 
@@ -680,9 +723,9 @@ export default function SettingsPage() {
                     <Download className="size-5" />
                   </span>
                   <div>
-                    <h3 className="font-semibold">Export backup</h3>
+                    <h3 className="font-semibold">{t.settings.exportBackup}</h3>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      Download everything as a safe `.json` file you can keep or move to another device.
+                      {t.settings.exportDescription}
                     </p>
                   </div>
                 </div>
@@ -692,7 +735,7 @@ export default function SettingsPage() {
                   onClick={exportData}
                   className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold hover:bg-muted disabled:opacity-50"
                 >
-                  <FileJson className="size-4" /> Export JSON
+                  <FileJson className="size-4" /> {t.settings.exportJson}
                 </button>
               </div>
 
@@ -702,9 +745,9 @@ export default function SettingsPage() {
                     <Upload className="size-5" />
                   </span>
                   <div>
-                    <h3 className="font-semibold">Restore JSON</h3>
+                    <h3 className="font-semibold">{t.settings.restoreJson}</h3>
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                      Choose a backup file to preview what it contains before confirming the overwrite.
+                      {t.settings.restoreDescription}
                     </p>
                   </div>
                 </div>
@@ -714,7 +757,7 @@ export default function SettingsPage() {
                   onClick={() => fileInput.current?.click()}
                   className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold hover:bg-muted disabled:opacity-50"
                 >
-                  <Upload className="size-4" /> Choose file
+                  <Upload className="size-4" /> {t.settings.chooseFile}
                 </button>
                 <input ref={fileInput} type="file" accept="application/json,.json" onChange={handleFileSelected} className="hidden" />
               </div>
@@ -729,10 +772,10 @@ export default function SettingsPage() {
                   <AlertTriangle className="size-5" />
                 </span>
                 <div>
-                  <p className="eyebrow text-destructive">4 · Danger Zone</p>
-                  <h2 id="danger-zone-title" className="mt-1 font-display text-lg font-bold">Delete all data</h2>
+                  <p className="eyebrow text-destructive">{t.settings.dangerZone}</p>
+                  <h2 id="danger-zone-title" className="mt-1 font-display text-lg font-bold">{t.settings.deleteAllData}</h2>
                   <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                    Permanently wipe every goal, character target, logbook entry, and saved personal statistic. This cannot be undone.
+                    {t.settings.dangerDescription}
                   </p>
                 </div>
               </div>
@@ -745,7 +788,7 @@ export default function SettingsPage() {
                 }}
                 className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-destructive px-4 text-sm font-semibold text-white hover:bg-destructive/90 disabled:opacity-50"
               >
-                <Trash2 className="size-4" /> Delete all data
+                <Trash2 className="size-4" /> {t.settings.deleteAllData}
               </button>
             </div>
           </section>
@@ -758,14 +801,14 @@ export default function SettingsPage() {
                   <Info className="size-4.5" />
                 </span>
                 <div>
-                  <p className="eyebrow">About</p>
-                  <h2 className="mt-1 font-display text-base font-semibold">Estimate disclaimer</h2>
+                  <p className="eyebrow">{t.settings.about}</p>
+                  <h2 className="mt-1 font-display text-base font-semibold">{t.settings.estimateDisclaimer}</h2>
                   <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                    Probabilities use discrete convolution over whole executable wishes; leftover primogems stay in your balance. Estimates are for planning only and do not guarantee pull outcomes.
+                    {t.settings.estimateDescription}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t border-border/60 pt-3 text-xs">
                     <a href="https://git.sparklebox.net/sparkle/paimon-ledger" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline">
-                      Repository <ExternalLink className="size-3.5" />
+                      {t.settings.repository} <ExternalLink className="size-3.5" />
                     </a>
                     <a href="https://git.sparklebox.net/sparkle" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline">
                       Sparkle <ExternalLink className="size-3.5" />
@@ -781,9 +824,9 @@ export default function SettingsPage() {
                   <LogOut className="size-4.5" />
                 </span>
                 <div>
-                  <p className="eyebrow">Session</p>
-                  <h2 className="mt-1 font-display text-base font-semibold">Sign out</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">Close your session on this browser.</p>
+                  <p className="eyebrow">{t.settings.session}</p>
+                  <h2 className="mt-1 font-display text-base font-semibold">{t.settings.signOut}</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">{t.settings.signOutDescription}</p>
                   {logoutError && <p role="alert" className="mt-2 text-xs text-destructive">{logoutError}</p>}
                 </div>
               </div>
@@ -794,7 +837,7 @@ export default function SettingsPage() {
                 className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-medium hover:bg-muted disabled:opacity-50"
               >
                 <LogOut className="size-4" />
-                {isLoggingOut ? 'Signing out...' : 'Log out'}
+                {isLoggingOut ? t.settings.signingOut : t.settings.logOut}
               </button>
             </div>
           </section>
@@ -804,7 +847,7 @@ export default function SettingsPage() {
       {/* Double Confirmation Modal: Restore JSON Backup */}
       {pendingImport && (
         <AppDialog
-          ariaLabel="Confirm JSON backup restore"
+          ariaLabel={t.settings.restoreConfirmationAria}
           onClose={() => {
             if (!loading) {
               setPendingImport(null)
@@ -818,31 +861,37 @@ export default function SettingsPage() {
                 <ShieldAlert className="size-5" />
               </span>
               <div>
-                <p className="eyebrow text-amber-300">Confirm restore</p>
-                <h2 className="mt-1 font-display text-xl font-bold">Replace current data?</h2>
+                <p className="eyebrow text-amber-300">{t.settings.confirmRestore}</p>
+                <h2 className="mt-1 font-display text-xl font-bold">{t.settings.replaceData}</h2>
               </div>
             </div>
 
             <div className="mt-4 space-y-4">
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Restoring <strong className="text-foreground">{pendingImport.fileName}</strong> will overwrite your existing goals, character targets, logbook entries, and settings.
+                {interpolate(t.settings.restoreWarning, { file: pendingImport.fileName })}
               </p>
 
               <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-background/50 p-3.5 text-center">
                 <div>
                   <p className="font-display text-lg font-bold text-foreground">{pendingImport.goalCount}</p>
-                  <p className="text-[11px] text-muted-foreground">Goal{pendingImport.goalCount === 1 ? '' : 's'}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {interpolate(t.settings.goalCount, { plural: pendingImport.goalCount === 1 ? '' : 's' })}
+                  </p>
                 </div>
                 <div>
                   <p className="font-display text-lg font-bold text-foreground">{pendingImport.logCount}</p>
-                  <p className="text-[11px] text-muted-foreground">Log entr{pendingImport.logCount === 1 ? 'y' : 'ies'}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {pendingImport.logCount === 1 ? t.settings.logEntryCountSingular : t.settings.logEntryCountPlural}
+                  </p>
                 </div>
                 <div>
-                  <p className="font-display text-lg font-bold text-foreground">{pendingImport.hasSettings ? 'Yes' : 'No'}</p>
-                  <p className="text-[11px] text-muted-foreground">Settings</p>
+                  <p className="font-display text-lg font-bold text-foreground">{pendingImport.hasSettings ? t.settings.yes : t.settings.no}</p>
+                  <p className="text-[11px] text-muted-foreground">{t.settings.settings}</p>
                 </div>
               </div>
-              <p className="text-[11px] text-muted-foreground">Detected format: {pendingImport.formatLabel}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {interpolate(t.settings.detectedFormat, { format: pendingImport.formatLabel })}
+              </p>
 
               <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-3 text-xs leading-relaxed text-foreground">
                 <input
@@ -851,7 +900,7 @@ export default function SettingsPage() {
                   onChange={(event) => setImportAcknowledged(event.target.checked)}
                   className="mt-0.5 size-4 accent-amber-400"
                 />
-                <span>I understand this will replace all current data saved in Paimon's Ledger.</span>
+                <span>{t.settings.restoreAcknowledgment}</span>
               </label>
 
               <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col-reverse gap-2 border-t border-border bg-card px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -861,7 +910,7 @@ export default function SettingsPage() {
                   onClick={exportData}
                   className="inline-flex items-center justify-center gap-1.5"
                 >
-                  <Download className="size-3.5" /> Backup first
+                  <Download className="size-3.5" /> {t.settings.backupFirst}
                 </button>
                 <div className="flex flex-col-reverse gap-2 sm:flex-row">
                   <button
@@ -872,7 +921,7 @@ export default function SettingsPage() {
                       setImportAcknowledged(false)
                     }}
                   >
-                    Cancel
+                    {t.settings.cancel}
                   </button>
                   <button
                     type="button"
@@ -880,7 +929,7 @@ export default function SettingsPage() {
                     disabled={!importAcknowledged || loading}
                     onClick={confirmImportData}
                   >
-                    {loading ? 'Restoring...' : 'Restore backup'}
+                    {loading ? t.settings.restoring : t.settings.restoreBackup}
                   </button>
                 </div>
               </div>
@@ -892,7 +941,7 @@ export default function SettingsPage() {
       {/* Double Confirmation Modal: Delete All Data */}
       {showDeleteDialog && (
         <AppDialog
-          ariaLabel="Confirm permanent data deletion"
+          ariaLabel={t.settings.deleteConfirmationAria}
           onClose={() => {
             if (!loading) {
               setShowDeleteDialog(false)
@@ -906,22 +955,24 @@ export default function SettingsPage() {
                 <AlertTriangle className="size-5" />
               </span>
               <div>
-                <p className="eyebrow text-destructive">Irreversible action</p>
-                <h2 className="mt-1 font-display text-xl font-bold">Delete all data?</h2>
+                <p className="eyebrow text-destructive">{t.settings.irreversible}</p>
+                <h2 className="mt-1 font-display text-xl font-bold">{t.settings.deleteDataQuestion}</h2>
               </div>
             </div>
 
             <div className="mt-4 space-y-4">
               <p className="text-sm leading-relaxed text-muted-foreground">
-                This will permanently remove <strong className="text-foreground">every goal</strong>,{' '}
-                <strong className="text-foreground">character target</strong>,{' '}
-                <strong className="text-foreground">logbook entry</strong>, and{' '}
-                <strong className="text-foreground">personal banner statistic</strong>. There is no undo.
+                {interpolate(t.settings.deletionWarning, {
+                  goals: t.settings.everyGoal,
+                  characters: t.settings.characterTarget,
+                  entries: t.settings.logbookEntry,
+                  statistics: t.settings.personalBannerStatistic,
+                })}
               </p>
 
               <label className="field">
                 <span>
-                  Type <code className="rounded bg-destructive/15 px-1.5 py-0.5 font-bold text-destructive">DELETE</code> to confirm
+                  {t.settings.typeDelete}
                 </span>
                 <input
                   type="text"
@@ -939,7 +990,7 @@ export default function SettingsPage() {
                   onClick={exportData}
                   className="inline-flex items-center justify-center gap-1.5"
                 >
-                  <Download className="size-3.5" /> Export first
+                  <Download className="size-3.5" />                   {t.settings.backupFirst}
                 </button>
                 <div className="flex flex-col-reverse gap-2 sm:flex-row">
                   <button
@@ -950,7 +1001,7 @@ export default function SettingsPage() {
                       setDeleteConfirmText('')
                     }}
                   >
-                    Cancel
+                    {t.settings.cancel}
                   </button>
                   <button
                     type="button"
@@ -958,7 +1009,7 @@ export default function SettingsPage() {
                     disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE' || loading}
                     onClick={confirmDeleteAllData}
                   >
-                    {loading ? 'Deleting...' : 'Delete permanently'}
+                    {loading ? t.settings.deleting : t.settings.deletePermanently}
                   </button>
                 </div>
               </div>
@@ -971,6 +1022,7 @@ export default function SettingsPage() {
 }
 
 function FieldLabel({ label, tag }: { label: string; tag: 'forecast' | 'info' }) {
+  const { t } = useLanguage()
   return (
     <span className="flex flex-wrap items-center justify-between gap-1.5">
       <span>{label}</span>
@@ -981,7 +1033,7 @@ function FieldLabel({ label, tag }: { label: string; tag: 'forecast' | 'info' })
             : 'bg-muted text-muted-foreground'
         }`}
       >
-        {tag === 'forecast' ? 'Affects forecast' : 'Info only'}
+        {tag === 'forecast' ? t.settings.affectsForecast : t.settings.infoOnly}
       </span>
     </span>
   )

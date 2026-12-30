@@ -25,11 +25,12 @@ import { notifySidebarDataChanged, SIDEBAR_DATA_CHANGED_EVENT } from '@/componen
 import { fetchJson } from '@/lib/client-fetch'
 import { sortLogsNewestFirst } from '@/lib/daily-log-query'
 import {
-  getCapturingRadianceEstimateLabel,
-  getCapturingRadiancePercentageLabel,
+  CAPTURING_RADIANCE_LEVEL_TWO_TOTAL_RATE,
+  getCapturingRadianceProbability,
   summarizeBalanceChange,
 } from '@/lib/calculations'
 import { formatDayFirstDate, gameVersions, getVersionLabel, parseDayFirstDate } from '@/lib/versions'
+import { interpolate, useLanguage } from '@/lib/i18n/context'
 
 type Log = {
   id: number
@@ -72,12 +73,6 @@ type LogGroup = {
   netWishes: number | null
 }
 
-const numberFormatter = new Intl.NumberFormat('en-US')
-
-function formatNumber(value: number) {
-  return numberFormatter.format(value)
-}
-
 function getTotalWishes(entry: Pick<Log, 'primos' | 'wishes'>) {
   return Math.floor(entry.primos / 160) + entry.wishes
 }
@@ -86,7 +81,29 @@ function getTodayFormatted() {
   return formatDayFirstDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date()))
 }
 
+function localizeVersionLabel(label: string, t: ReturnType<typeof useLanguage>['t']) {
+  return label.replace(/\bPhase (\d+)\b/, (_match, phase: string) => interpolate(t.versions.phase, { phase }))
+}
+
+function getRadianceEstimateLabel(
+  counter: number,
+  t: ReturnType<typeof useLanguage>['t'],
+  formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string,
+) {
+  const totalRate = counter === 2
+    ? CAPTURING_RADIANCE_LEVEL_TWO_TOTAL_RATE
+    : getCapturingRadianceProbability(counter)
+  const total = formatNumber(totalRate, { style: 'percent', maximumFractionDigits: 1 })
+  if (counter !== 2) return total
+  const rescue = formatNumber(getCapturingRadianceProbability(counter), {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  })
+  return interpolate(t.logs.radianceEstimate, { total, rescue })
+}
+
 export default function LogsPage() {
+  const { t, formatDate, formatNumber } = useLanguage()
   const [logs, setLogs] = useState<Log[]>([])
   const [search, setSearch] = useState('')
   const [changeFilter, setChangeFilter] = useState<ChangeFilter>('all')
@@ -107,20 +124,20 @@ export default function LogsPage() {
   const logsSnapshotRef = useRef('')
 
   const loadLogs = useCallback(async () => {
-    const nextLogs = await fetchJson<Log[]>('/api/logs', 'Could not load log entries.')
+    const nextLogs = await fetchJson<Log[]>('/api/logs', t.logs.loadingError)
     const sorted = sortLogsNewestFirst(nextLogs)
     const snapshot = JSON.stringify(sorted)
     if (snapshot === logsSnapshotRef.current) return
     logsSnapshotRef.current = snapshot
     setLogs(sorted)
-  }, [])
+  }, [t.logs.loadingError])
 
   useEffect(() => {
     let active = true
     function refreshLogs() {
       loadLogs()
-        .catch((loadError: Error) => {
-          if (active) setError(loadError.message)
+        .catch(() => {
+          if (active) setError(t.logs.loadingError)
         })
         .finally(() => {
           if (active) setIsLoading((prev) => (prev ? false : prev))
@@ -133,7 +150,7 @@ export default function LogsPage() {
       active = false
       window.removeEventListener(SIDEBAR_DATA_CHANGED_EVENT, refreshLogs)
     }
-  }, [loadLogs])
+  }, [loadLogs, t.logs.loadingError])
 
   // True chronological predecessor for each entry (safe with same-day entries & active filters)
   const previousLogById = useMemo(() => {
@@ -185,7 +202,7 @@ export default function LogsPage() {
       const statusText = log.guaranteed ? 'guaranteed' : '50/50'
       return (
         log.date.toLowerCase().includes(query) ||
-        formatDayFirstDate(log.date).toLowerCase().includes(query) ||
+        formatDate(log.date, { dateStyle: 'short' }).toLowerCase().includes(query) ||
         log.version.toLowerCase().includes(query) ||
         (log.goalName?.toLowerCase().includes(query) ?? false) ||
         statusText.includes(query)
@@ -193,14 +210,14 @@ export default function LogsPage() {
     })
 
     return sortOrder === 'oldest' ? [...matches].reverse() : matches
-  }, [logs, search, versionFilter, changeFilter, sortOrder, changeById])
+  }, [logs, search, versionFilter, changeFilter, sortOrder, changeById, formatDate])
 
   const hasActiveFilters = Boolean(search.trim()) || versionFilter !== 'all' || changeFilter !== 'all'
 
   const groupedLogs = useMemo<LogGroup[]>(() => {
     const groups: LogGroup[] = []
     for (const log of filteredLogs) {
-      const label = log.version.trim() || 'Unknown version'
+      const label = log.version.trim() || t.logs.unknownVersion
       const lastGroup = groups[groups.length - 1]
       if (lastGroup && lastGroup.version === label) {
         lastGroup.logs.push(log)
@@ -228,7 +245,7 @@ export default function LogsPage() {
     }
 
     return groups
-  }, [filteredLogs, hasActiveFilters, sortOrder, previousLogById])
+  }, [filteredLogs, hasActiveFilters, sortOrder, previousLogById, t.logs.unknownVersion])
 
   const latestLog = logs[0] ?? null
   const oldestLog = logs[logs.length - 1] ?? null
@@ -251,7 +268,7 @@ export default function LogsPage() {
     try {
       const response = await fetch(`/api/logs?id=${log.id}`, { method: 'DELETE' })
       if (!response.ok) {
-        setError('Could not delete the log entry.')
+        setError(t.logs.deleteError)
         return
       }
       setLogs((currentLogs) => {
@@ -260,10 +277,12 @@ export default function LogsPage() {
         return nextLogs
       })
       setPendingDeleteId(null)
-      setStatusMessage(`Deleted entry from ${formatDayFirstDate(log.date)}.`)
+      setStatusMessage(interpolate(t.logs.deletedEntry, {
+        date: formatDate(log.date, { dateStyle: 'medium' }),
+      }))
       notifySidebarDataChanged()
     } catch {
-      setError('Could not reach the server. Please try again.')
+      setError(t.logs.serverError)
     } finally {
       setDeletingId(null)
     }
@@ -281,8 +300,7 @@ export default function LogsPage() {
         body: JSON.stringify(updatedLog),
       })
       if (!response.ok) {
-        const result = (await response.json().catch(() => null)) as { error?: string } | null
-        setEditError(result?.error ?? 'Could not update the log entry.')
+        setEditError(t.logs.updateError)
         return
       }
 
@@ -295,10 +313,12 @@ export default function LogsPage() {
       })
       setEditingLog(null)
       setEditError('')
-      setStatusMessage(`Updated entry for ${formatDayFirstDate(updatedLog.date)}.`)
+      setStatusMessage(interpolate(t.logs.updatedEntry, {
+        date: formatDate(updatedLog.date, { dateStyle: 'medium' }),
+      }))
       notifySidebarDataChanged()
     } catch {
-      setEditError('Could not reach the server. Please try again.')
+      setEditError(t.logs.serverError)
     } finally {
       setIsSaving(false)
     }
@@ -309,7 +329,7 @@ export default function LogsPage() {
       <main className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
         <div className="flex items-center gap-3">
           <Sparkles className="size-5 animate-spin text-accent" />
-          <span>Loading logbook...</span>
+          <span>{t.logs.loading}</span>
         </div>
       </main>
     )
@@ -321,17 +341,17 @@ export default function LogsPage() {
         {/* Header */}
         <header className="flex flex-col gap-4 border-b border-border/70 pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="eyebrow">History</p>
-            <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">Savings Logbook</h1>
+            <p className="eyebrow">{t.logs.history}</p>
+            <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">{t.logs.pageTitle}</h1>
             <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-              Review, filter, and edit your logged balances and pity snapshots across versions.
+              {t.logs.pageDescription}
             </p>
           </div>
           <Link
             href="/dashboard"
             className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-accent/35 bg-accent/10 px-4 text-sm font-semibold text-accent transition-colors hover:bg-accent/15"
           >
-            Log from Dashboard <ChevronRight className="size-4" />
+            {t.logs.logFromDashboard} <ChevronRight className="size-4" />
           </Link>
         </header>
 
@@ -351,10 +371,10 @@ export default function LogsPage() {
                 setError('')
                 setStatusMessage('')
               }}
-              aria-label="Dismiss message"
+              aria-label={t.logs.dismissMessage}
               className="shrink-0 text-xs font-semibold hover:underline"
             >
-              Dismiss
+              {t.logs.dismissMessage}
             </button>
           </div>
         )}
@@ -364,15 +384,15 @@ export default function LogsPage() {
             <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
               <CalendarDays className="size-6" />
             </div>
-            <h2 className="mt-5 font-display text-2xl font-bold">No entries logged yet</h2>
+            <h2 className="mt-5 font-display text-2xl font-bold">{t.logs.noEntriesTitle}</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-              Head to your Dashboard and log your first Primogem and wish snapshot to start tracking history.
+              {t.logs.noEntriesDescription}
             </p>
             <Link
               href="/dashboard"
               className="mt-6 inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground"
             >
-              Go to Dashboard <ChevronRight className="size-4" />
+              {t.logs.goToDashboard} <ChevronRight className="size-4" />
             </Link>
           </section>
         ) : (
@@ -382,10 +402,13 @@ export default function LogsPage() {
             ============================================================ */}
             <section aria-labelledby="logbook-snapshot-heading" className="mt-7">
               <div className="mb-3 flex items-center justify-between">
-                <h2 id="logbook-snapshot-heading" className="eyebrow">1 · Snapshot</h2>
+                <h2 id="logbook-snapshot-heading" className="eyebrow">{t.logs.snapshotSection}</h2>
                 {latestLog && (
                   <span className="text-xs text-muted-foreground">
-                    Latest entry: {formatDayFirstDate(latestLog.date)} ({latestLog.version})
+                    {interpolate(t.logs.latestEntry, {
+                      date: formatDate(latestLog.date, { dateStyle: 'medium' }),
+                      version: localizeVersionLabel(latestLog.version, t),
+                    })}
                   </span>
                 )}
               </div>
@@ -394,7 +417,7 @@ export default function LogsPage() {
                 <div className="panel flex flex-col justify-between border-accent/25 bg-gradient-to-br from-accent/[0.07] via-card/90 to-card p-4 sm:p-5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Latest Balance
+                      {t.logs.latestBalance}
                     </p>
                     <WalletCards className="size-4 text-accent" />
                   </div>
@@ -415,7 +438,7 @@ export default function LogsPage() {
                 <div className="panel flex flex-col justify-between border-border/80 bg-card/70 p-4 sm:p-5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Total Entries
+                      {t.logs.totalEntries}
                     </p>
                     <CalendarDays className="size-4 text-accent-secondary" />
                   </div>
@@ -423,15 +446,22 @@ export default function LogsPage() {
                     {logs.length}
                   </p>
                   <p className="mt-2 text-[11px] text-muted-foreground">
-                    {availableVersions.length} version{availableVersions.length === 1 ? '' : 's'} ·{' '}
-                    {hasActiveFilters ? `${filteredLogs.length} matching filter` : 'All visible'}
+                    {interpolate(t.logs.versionCount, {
+                      count: formatNumber(availableVersions.length),
+                      label: availableVersions.length === 1
+                        ? t.logs.versionSingular
+                        : t.logs.versionPlural,
+                    })} ·{' '}
+                    {hasActiveFilters
+                      ? interpolate(t.logs.matchingFilter, { count: formatNumber(filteredLogs.length) })
+                      : t.logs.allVisible}
                   </p>
                 </div>
 
                 <div className="panel flex flex-col justify-between border-border/80 bg-card/70 p-4 sm:p-5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Net Change
+                      {t.logs.netChange}
                     </p>
                     {netLifetimeWishes !== null && netLifetimeWishes < 0 ? (
                       <TrendingDown className="size-4 text-rose-300" />
@@ -454,21 +484,23 @@ export default function LogsPage() {
                       >
                         {netLifetimeWishes > 0 ? '+' : ''}
                         {formatNumber(netLifetimeWishes)}
-                        <span className="ml-1 font-sans text-sm font-medium text-muted-foreground">wishes</span>
+                        <span className="ml-1 font-sans text-sm font-medium text-muted-foreground">{t.logs.wishes}</span>
                       </span>
                     )}
                   </div>
                   <p className="mt-2 text-[11px] text-muted-foreground">
                     {oldestLog && latestLog && logs.length > 1
-                      ? `Since ${formatDayFirstDate(oldestLog.date)}`
-                      : 'Need 2+ entries to compare'}
+                      ? interpolate(t.logs.sinceDate, {
+                          date: formatDate(oldestLog.date, { dateStyle: 'medium' }),
+                        })
+                      : t.logs.needTwoEntries}
                   </p>
                 </div>
 
                 <div className="panel flex flex-col justify-between border-border/80 bg-card/70 p-4 sm:p-5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Latest Pity
+                      {t.logs.latestPity}
                     </p>
                     <Zap className="size-4 text-accent" />
                   </div>
@@ -478,7 +510,7 @@ export default function LogsPage() {
                         <span className="font-display text-3xl font-bold tracking-tight tabular-nums">
                           {latestLog.pity}
                         </span>
-                        <span className="text-xs text-muted-foreground">/ 90 char</span>
+                        <span className="text-xs text-muted-foreground">/ 90 {t.logs.characterShort}</span>
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
                         <span
@@ -488,9 +520,9 @@ export default function LogsPage() {
                               : 'border-border bg-muted/60 text-muted-foreground'
                           }`}
                         >
-                          {latestLog.guaranteed ? 'Guaranteed' : '50/50'}
+                          {latestLog.guaranteed ? t.logs.guaranteed : '50/50'}
                         </span>
-                        <span className="text-muted-foreground">· Wpn {latestLog.weaponPity}/80</span>
+                        <span className="text-muted-foreground">· {t.logs.weaponShort} {formatNumber(latestLog.weaponPity)}/80</span>
                       </div>
                     </>
                   )}
@@ -503,11 +535,17 @@ export default function LogsPage() {
             ============================================================ */}
             <section aria-labelledby="logbook-entries-heading" className="mt-8">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="logbook-entries-heading" className="eyebrow">2 · Entries</h2>
+                <h2 id="logbook-entries-heading" className="eyebrow">{t.logs.entriesSection}</h2>
                 <span className="text-xs text-muted-foreground">
                   {hasActiveFilters
-                    ? `Showing ${filteredLogs.length} of ${logs.length}`
-                    : `${logs.length} total entr${logs.length === 1 ? 'y' : 'ies'}`}
+                    ? interpolate(t.logs.showingEntries, {
+                        shown: formatNumber(filteredLogs.length),
+                        total: formatNumber(logs.length),
+                      })
+                    : interpolate(
+                        logs.length === 1 ? t.logs.totalEntryCountSingle : t.logs.totalEntryCountPlural,
+                        { count: formatNumber(logs.length) },
+                      )}
                 </span>
               </div>
 
@@ -517,14 +555,14 @@ export default function LogsPage() {
                   <div
                     className="flex flex-wrap items-center gap-1 rounded-xl border border-border/80 bg-muted/35 p-1"
                     role="group"
-                    aria-label="Filter entries"
+                    aria-label={t.logs.filterEntries}
                   >
                     {(
                       [
-                        { key: 'all', label: 'All', count: counts.all },
-                        { key: 'gain', label: 'Gains', count: counts.gain },
-                        { key: 'spend', label: 'Spends', count: counts.spend },
-                        { key: 'guaranteed', label: 'Guaranteed', count: counts.guaranteed },
+                        { key: 'all', label: t.logs.all, count: counts.all },
+                        { key: 'gain', label: t.logs.gains, count: counts.gain },
+                        { key: 'spend', label: t.logs.spends, count: counts.spend },
+                        { key: 'guaranteed', label: t.logs.guaranteed, count: counts.guaranteed },
                       ] as const
                     )
                       .filter((item) => item.key === 'all' || item.count > 0)
@@ -544,7 +582,7 @@ export default function LogsPage() {
                           >
                             <span>{item.label}</span>
                             <span className={`rounded-full px-1.5 text-[10px] ${active ? 'bg-black/15' : 'bg-muted'}`}>
-                              {item.count}
+                              {formatNumber(item.count)}
                             </span>
                           </button>
                         )
@@ -553,12 +591,12 @@ export default function LogsPage() {
 
                   {availableVersions.length > 1 && (
                     <select
-                      aria-label="Filter by game version"
+                      aria-label={t.logs.filterByVersion}
                       value={versionFilter}
                       onChange={(event) => setVersionFilter(event.target.value)}
                       className="h-9 rounded-xl border border-border/80 bg-background px-3 text-xs font-semibold outline-none focus:ring-2 focus:ring-ring"
                     >
-                      <option value="all">All versions</option>
+                      <option value="all">{t.logs.allVersions}</option>
                       {availableVersions.map((version) => (
                         <option key={version} value={version}>
                           {version}
@@ -573,13 +611,13 @@ export default function LogsPage() {
                     className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border/80 bg-background px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     <ArrowUpDown className="size-3.5" />
-                    {sortOrder === 'newest' ? 'Newest first' : 'Oldest first'}
+                    {sortOrder === 'newest' ? t.logs.newestFirst : t.logs.oldestFirst}
                   </button>
                 </div>
 
                 <div className="relative w-full lg:w-72">
                   <label className="sr-only" htmlFor="search-logs">
-                    Search by date, version, or status
+                    {t.logs.searchLabel}
                   </label>
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <input
@@ -587,14 +625,14 @@ export default function LogsPage() {
                     type="text"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search date, version, 50/50..."
+                    placeholder={t.logs.searchPlaceholder}
                     className="h-9 w-full rounded-xl border border-border/80 bg-background pl-9 pr-9 text-sm outline-none transition-colors hover:border-accent/40 focus:ring-2 focus:ring-accent/25"
                   />
                   {search && (
                     <button
                       type="button"
                       onClick={() => setSearch('')}
-                      aria-label="Clear search"
+                      aria-label={t.logs.clearSearch}
                       className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                     >
                       <X className="size-3.5" />
@@ -614,7 +652,10 @@ export default function LogsPage() {
                             {group.version}
                           </span>
                           <span className="text-xs text-muted-foreground">
-                            {group.logs.length} entr{group.logs.length === 1 ? 'y' : 'ies'}
+                            {interpolate(
+                              group.logs.length === 1 ? t.logs.entriesCountSingle : t.logs.entriesCountPlural,
+                              { count: formatNumber(group.logs.length) },
+                            )}
                           </span>
                         </div>
                         {group.netWishes !== null && (
@@ -628,12 +669,16 @@ export default function LogsPage() {
                             }`}
                           >
                             {group.netWishes > 0 ? '+' : ''}
-                            {formatNumber(group.netWishes)} wishes in group
+                            {interpolate(t.logs.wishesInGroup, {
+                              count: formatNumber(group.netWishes),
+                            })}
                           </span>
                         )}
                       </div>
 
-                      <div className="grid gap-2.5" role="list" aria-label={`Entries for ${group.version}`}>
+                      <div className="grid gap-2.5" role="list" aria-label={interpolate(t.logs.entriesForVersion, {
+                        version: localizeVersionLabel(group.version, t),
+                      })}>
                         {group.logs.map((log) => {
                           const previousLog = previousLogById.get(log.id) ?? null
                           const change = changeById.get(log.id) ?? null
@@ -665,13 +710,13 @@ export default function LogsPage() {
                 </div>
               ) : (
                 <div className="mt-5 flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border/80 bg-muted/10 px-5 py-12 text-center">
-                  <p className="text-sm text-muted-foreground">No log entries match your current filters.</p>
+                  <p className="text-sm text-muted-foreground">{t.logs.noFilteredEntries}</p>
                   <button
                     type="button"
                     onClick={clearFilters}
                     className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-3 text-xs font-semibold text-accent hover:bg-muted"
                   >
-                    Clear filters
+                    {t.logs.clearFilters}
                   </button>
                 </div>
               )}
@@ -720,6 +765,7 @@ function LogEntryCard({
   onCancelDelete: () => void
   onConfirmDelete: () => void
 }) {
+  const { t, formatDate, formatNumber } = useLanguage()
   const totalWishes = getTotalWishes(log)
   const changeKind = change?.kind ?? 'none'
   const changeBadgeClass =
@@ -733,12 +779,12 @@ function LogEntryCard({
 
   const changePrefix =
     changeKind === 'gain'
-      ? 'Gained'
+      ? t.logs.gained
       : changeKind === 'spend'
-        ? 'Spent'
+        ? t.logs.spent
         : changeKind === 'mixed'
-          ? 'Changed'
-          : 'No change'
+          ? t.logs.changed
+          : t.logs.noChange
 
   return (
     <article
@@ -755,9 +801,9 @@ function LogEntryCard({
           <CalendarDays className="size-4" />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-bold text-foreground tabular-nums">{formatDayFirstDate(log.date)}</p>
+          <p className="text-sm font-bold text-foreground tabular-nums">{formatDate(log.date, { dateStyle: 'medium' })}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-            <span className="truncate">{log.version}</span>
+            <span className="truncate">{localizeVersionLabel(log.version, t)}</span>
             {log.goalName && (
               <>
                 <span>·</span>
@@ -775,7 +821,7 @@ function LogEntryCard({
             <span className="inline-flex items-center gap-1 text-sm font-bold text-foreground">
               <WishAmount value={totalWishes} iconClassName="size-4" gapClassName="gap-1" />
             </span>
-            <span className="text-xs text-muted-foreground">total</span>
+            <span className="text-xs text-muted-foreground">{t.logs.total}</span>
             <span className="hidden text-border sm:inline">|</span>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground/90">
               <PrimogemAmount value={log.primos} iconClassName="size-3.5" gapClassName="gap-1" />
@@ -808,7 +854,7 @@ function LogEntryCard({
               </span>
             ) : (
               <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                First entry
+                {t.logs.firstEntry}
               </span>
             )}
           </div>
@@ -818,7 +864,7 @@ function LogEntryCard({
         <div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
           <span className="inline-flex items-center gap-1 rounded-lg border border-border/70 bg-muted/35 px-2 py-1 text-[11px] font-medium text-foreground">
             <UserRound className="size-3 text-accent" />
-            <span>{log.pity}/90</span>
+            <span>{formatNumber(log.pity)}/90</span>
           </span>
           <span
             className={`inline-flex items-center rounded-lg border px-2 py-1 text-[11px] font-semibold ${
@@ -827,13 +873,16 @@ function LogEntryCard({
                 : 'border-border/70 bg-muted/35 text-muted-foreground'
             }`}
           >
-            {log.guaranteed ? 'Guaranteed' : '50/50'}
+            {log.guaranteed ? t.logs.guaranteed : '50/50'}
           </span>
           <span
-            title={`Capturing Radiance ${log.capturingRadianceCounter}/3 · ${getCapturingRadiancePercentageLabel(log.capturingRadianceCounter)} (${getCapturingRadianceEstimateLabel(log.capturingRadianceCounter)})`}
+            title={interpolate(t.logs.radianceStatus, {
+              counter: formatNumber(log.capturingRadianceCounter),
+              estimate: getRadianceEstimateLabel(log.capturingRadianceCounter, t, formatNumber),
+            })}
             className="inline-flex items-center rounded-lg border border-accent-secondary/25 bg-accent-secondary/10 px-2 py-1 text-[11px] font-medium text-accent-secondary"
           >
-            CR {log.capturingRadianceCounter}/3
+            CR {formatNumber(log.capturingRadianceCounter)}/3
           </span>
           <span
             className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium ${
@@ -844,7 +893,7 @@ function LogEntryCard({
           >
             <Sword className="size-3" />
             <span>
-              {log.weaponPity}/80 · {log.fatePoints}/1 FP
+              {formatNumber(log.weaponPity)}/80 · {formatNumber(log.fatePoints)}/1 {t.logs.fatePointsAbbreviation}
             </span>
           </span>
         </div>
@@ -860,7 +909,7 @@ function LogEntryCard({
               onClick={onCancelDelete}
               className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted disabled:opacity-50"
             >
-              Cancel
+              {t.logs.cancel}
             </button>
             <button
               type="button"
@@ -868,7 +917,7 @@ function LogEntryCard({
               onClick={onConfirmDelete}
               className="h-8 rounded-lg bg-destructive px-2.5 text-xs font-semibold text-white hover:bg-destructive/90 disabled:opacity-50"
             >
-              {isDeleting ? 'Deleting...' : 'Delete'}
+              {isDeleting ? t.logs.deleting : t.logs.delete}
             </button>
           </>
         ) : (
@@ -876,8 +925,10 @@ function LogEntryCard({
             <button
               type="button"
               onClick={onEdit}
-              aria-label={`Edit entry from ${formatDayFirstDate(log.date)}`}
-              title="Edit entry"
+              aria-label={interpolate(t.logs.editEntryFrom, {
+                date: formatDate(log.date, { dateStyle: 'medium' }),
+              })}
+              title={t.logs.editEntry}
               className="icon-button size-8"
             >
               <Pencil className="size-3.5" />
@@ -885,8 +936,10 @@ function LogEntryCard({
             <button
               type="button"
               onClick={onRequestDelete}
-              aria-label={`Delete entry from ${formatDayFirstDate(log.date)}`}
-              title="Delete entry"
+              aria-label={interpolate(t.logs.deleteEntryFrom, {
+                date: formatDate(log.date, { dateStyle: 'medium' }),
+              })}
+              title={t.logs.deleteEntry}
               className="icon-button size-8 hover:text-destructive"
             >
               <Trash2 className="size-3.5" />
@@ -913,6 +966,7 @@ function LogEditDialog({
   onClose: () => void
   onSave: (payload: UpdatedLogPayload) => Promise<void>
 }) {
+  const { t, formatDate, formatNumber } = useLanguage()
   const [date, setDate] = useState(formatDayFirstDate(log.date))
   const [version, setVersion] = useState(log.version)
   const [primos, setPrimos] = useState(String(log.primos))
@@ -947,34 +1001,34 @@ function LogEditDialog({
 
     const storedDate = parseDayFirstDate(date.trim())
     if (!storedDate) {
-      setLocalError('Enter a valid date in DD/MM/YYYY format.')
+      setLocalError(t.logs.validDateError)
       return
     }
 
     const trimmedVersion = version.trim()
     if (!trimmedVersion) {
-      setLocalError('Enter a game version label.')
+      setLocalError(t.logs.versionRequired)
       return
     }
 
     const parsedPrimos = Number(primos)
     const parsedWishes = Number(wishes)
     if (!Number.isFinite(parsedPrimos) || parsedPrimos < 0 || !Number.isFinite(parsedWishes) || parsedWishes < 0) {
-      setLocalError('Primogems and wishes must be 0 or higher.')
+      setLocalError(t.logs.balancesNonNegative)
       return
     }
 
     const parsedPity = Number(pity)
     if (!Number.isInteger(parsedPity) || parsedPity < 0 || parsedPity > 89) {
       setPityDetailsOpen(true)
-      setLocalError('Character pity must be a whole number between 0 and 89.')
+      setLocalError(t.logs.characterPityError)
       return
     }
 
     const parsedWeaponPity = Number(weaponPity)
     if (!Number.isInteger(parsedWeaponPity) || parsedWeaponPity < 0 || parsedWeaponPity > 79) {
       setPityDetailsOpen(true)
-      setLocalError('Weapon pity must be a whole number between 0 and 79.')
+      setLocalError(t.logs.weaponPityError)
       return
     }
 
@@ -994,23 +1048,27 @@ function LogEditDialog({
   }
 
   return (
-    <AppDialog ariaLabel={`Edit entry from ${formatDayFirstDate(log.date)}`} onClose={onClose}>
+    <AppDialog ariaLabel={interpolate(t.logs.editEntryFrom, {
+      date: formatDate(log.date, { dateStyle: 'medium' }),
+    })} onClose={onClose}>
       <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <div>
-          <p className="eyebrow">Logbook Entry</p>
-          <h2 className="mt-1 font-display text-2xl font-bold">Edit entry</h2>
+          <p className="eyebrow">{t.logs.logbookEntry}</p>
+          <h2 className="mt-1 font-display text-2xl font-bold">{t.logs.editEntryHeading}</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Update the balance or pity snapshot saved on {formatDayFirstDate(log.date)}.
+            {interpolate(t.logs.editEntryDescription, {
+              date: formatDate(log.date, { dateStyle: 'medium' }),
+            })}
           </p>
         </div>
 
         <form noValidate onSubmit={handleSubmit} className="mt-5 grid gap-5">
           <section className="grid gap-4">
-            <p className="eyebrow">Balance snapshot</p>
+            <p className="eyebrow">{t.logs.balanceSnapshot}</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="field">
                 <span className="inline-flex items-center gap-1.5">
-                  Primogems <img src="/assets/primogem.png" alt="" aria-hidden="true" className="block size-4 object-contain" />
+                  {t.logs.primogems} <img src="/assets/primogem.png" alt="" aria-hidden="true" className="block size-4 object-contain" />
                 </span>
                 <input
                   required
@@ -1021,7 +1079,7 @@ function LogEditDialog({
                 />
               </label>
               <label className="field">
-                <span>Direct Intertwined Fates</span>
+                <span>{t.logs.directFates}</span>
                 <input
                   required
                   min="0"
@@ -1035,36 +1093,40 @@ function LogEditDialog({
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3">
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Total for this entry
+                  {t.logs.totalForEntry}
                 </p>
-                <p className="mt-0.5 text-lg font-semibold text-foreground">{formatNumber(totalToday)} wishes</p>
+                <p className="mt-0.5 text-lg font-semibold text-foreground">
+                  {formatNumber(totalToday)} {t.logs.wishes}
+                </p>
               </div>
               {delta !== null ? (
                 <div className="text-right">
-                  <p className="text-[11px] text-muted-foreground">Previous: {formatNumber(previousTotal ?? 0)}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {interpolate(t.logs.previousBalance, { count: formatNumber(previousTotal ?? 0) })}
+                  </p>
                   <p
                     className={`text-sm font-semibold ${
                       delta > 0 ? 'text-emerald-300' : delta < 0 ? 'text-rose-300' : 'text-muted-foreground'
                     }`}
                   >
-                    {delta > 0 ? `+${formatNumber(delta)}` : delta < 0 ? formatNumber(delta) : 'No change'} wishes
+                    {delta > 0 ? `+${formatNumber(delta)}` : delta < 0 ? formatNumber(delta) : t.logs.noChangeWishes} {t.logs.wishes}
                   </p>
                 </div>
               ) : (
-                <p className="text-xs text-muted-foreground">Earliest logged entry</p>
+                <p className="text-xs text-muted-foreground">{t.logs.earliestEntry}</p>
               )}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="field">
-                <span>Date</span>
+                <span>{t.logs.date}</span>
                 <div className="flex gap-2">
                   <input
                     required
                     type="text"
                     inputMode="numeric"
                     maxLength={10}
-                    placeholder="DD/MM/YYYY"
+                    placeholder={t.logs.dayFirstDatePlaceholder}
                     value={date}
                     onChange={(event) => setDate(event.target.value)}
                     className="min-w-0 flex-1"
@@ -1074,22 +1136,22 @@ function LogEditDialog({
                     onClick={() => setDate(todayFormatted)}
                     className="h-10 shrink-0 rounded-lg border border-border bg-secondary px-3 text-xs font-semibold transition-colors hover:bg-secondary/80"
                   >
-                    Today
+                    {t.logs.today}
                   </button>
                 </div>
               </div>
               <label className="field">
-                <span>Game version</span>
+                <span>{t.logs.gameVersion}</span>
                 <input
                   required
                   list="logbook-version-options"
                   value={version}
                   onChange={(event) => setVersion(event.target.value)}
-                  placeholder="e.g. 7.1 Phase 1"
+                  placeholder={t.logs.versionPlaceholder}
                 />
                 <datalist id="logbook-version-options">
                   {versionSuggestions.map((label) => (
-                    <option key={label} value={label} />
+                    <option key={label} value={label} label={localizeVersionLabel(label, t)} />
                   ))}
                 </datalist>
               </label>
@@ -1102,12 +1164,12 @@ function LogEditDialog({
             className="rounded-xl border border-border bg-muted/20 p-4"
           >
             <summary className="cursor-pointer select-none text-sm font-semibold">
-              Update pity & guarantees
+              {t.logs.updatePity}
             </summary>
 
             <div className="mt-4 grid gap-4">
               <label className="field">
-                <span>Character pity (0–89)</span>
+                <span>{t.logs.characterPity}</span>
                 <input
                   min="0"
                   max="89"
@@ -1116,12 +1178,12 @@ function LogEditDialog({
                   onChange={(event) => setPity(event.target.value)}
                 />
                 <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">
-                  Pulls made since your last 5★ on the character event banner.
+                  {t.logs.pullsSinceFiveStar}
                 </span>
               </label>
 
               <fieldset className="min-w-0">
-                <legend className="text-xs font-medium">50/50 status</legend>
+                <legend className="text-xs font-medium">{t.logs.fiftyFiftyStatus}</legend>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   <button
                     type="button"
@@ -1133,8 +1195,8 @@ function LogEditDialog({
                         : 'border-border bg-background text-muted-foreground hover:bg-muted/50'
                     }`}
                   >
-                    <span className="text-sm font-semibold">On 50/50</span>
-                    <span className="text-[11px] font-normal text-muted-foreground">Last 5★ was featured</span>
+                    <span className="text-sm font-semibold">{t.logs.onFiftyFifty}</span>
+                    <span className="text-[11px] font-normal text-muted-foreground">{t.logs.lastFeatured}</span>
                   </button>
                   <button
                     type="button"
@@ -1146,8 +1208,8 @@ function LogEditDialog({
                         : 'border-border bg-background text-muted-foreground hover:bg-muted/50'
                     }`}
                   >
-                    <span className="text-sm font-semibold">Guaranteed</span>
-                    <span className="text-[11px] font-normal text-muted-foreground">Last 5★ was standard</span>
+                    <span className="text-sm font-semibold">{t.logs.guaranteed}</span>
+                    <span className="text-[11px] font-normal text-muted-foreground">{t.logs.lastStandard}</span>
                   </button>
                 </div>
               </fieldset>
@@ -1157,20 +1219,24 @@ function LogEditDialog({
                   role="status"
                   className="rounded-lg border border-accent-secondary/25 bg-accent-secondary/5 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
                 >
-                  Your next 5★ is guaranteed featured. Your Capturing Radiance counter stays unchanged ({crCounterValue}/3 ·{' '}
-                  {getCapturingRadianceEstimateLabel(crCounterValue)}).
+                  {interpolate(t.logs.nextFeaturedGuaranteed, {
+                    counter: formatNumber(crCounterValue),
+                    label: getRadianceEstimateLabel(crCounterValue, t, formatNumber),
+                  })}
                 </p>
               ) : (
                 <label className="field">
-                  <span>Capturing Radiance loss counter (0–3)</span>
+                  <span>{t.logs.capturingRadianceCounter}</span>
                   <select
                     value={capturingRadianceCounter}
                     onChange={(event) => setCapturingRadianceCounter(event.target.value)}
                   >
-                    <option value="0">0 · Standard 50/50</option>
-                    <option value="1">1 · 1 loss (default start)</option>
-                    <option value="2">2 · 2 losses ({getCapturingRadianceEstimateLabel(2)})</option>
-                    <option value="3">3 · Next 50/50 guaranteed 100%</option>
+                    <option value="0">{t.logs.standardFiftyFifty}</option>
+                    <option value="1">{t.logs.oneLossDefault}</option>
+                    <option value="2">{interpolate(t.logs.twoLosses, {
+                      label: getRadianceEstimateLabel(2, t, formatNumber),
+                    })}</option>
+                    <option value="3">{t.logs.nextGuaranteed}</option>
                   </select>
                   <span className="text-[11px] font-normal leading-relaxed text-muted-foreground">
                     Winning a normal 50/50 decreases by 1; losing without Radiance increases by 1; triggering Radiance resets to 1.
@@ -1180,11 +1246,11 @@ function LogEditDialog({
 
               <details className="border-t border-border pt-3">
                 <summary className="cursor-pointer select-none text-xs font-semibold text-muted-foreground hover:text-foreground">
-                  Weapon banner (pity & Fate Points)
+                {t.logs.weaponBanner}
                 </summary>
                 <div className="mt-3 grid gap-4 sm:grid-cols-2">
                   <label className="field">
-                    <span>Weapon pity (0–79)</span>
+                    <span>{t.logs.weaponPity}</span>
                     <input
                       min="0"
                       max="79"
@@ -1194,14 +1260,14 @@ function LogEditDialog({
                     />
                   </label>
                   <label className="field">
-                    <span>Fate Points (Epitomized Path)</span>
+                    <span>{t.logs.fatePointsEpitomizedPath}</span>
                     <select value={fatePoints} onChange={(event) => setFatePoints(event.target.value)}>
-                      <option value="0">0 points</option>
-                      <option value="1">1 point · Guaranteed</option>
+                      <option value="0">{t.logs.zeroPoints}</option>
+                      <option value="1">{t.logs.onePointGuaranteed}</option>
                     </select>
                   </label>
                   <p className="text-[11px] leading-relaxed text-muted-foreground sm:col-span-2">
-                    Fate Points expire when the weapon banner rotates.
+                    {t.logs.fatePointsExpire}
                   </p>
                 </div>
               </details>
@@ -1216,10 +1282,10 @@ function LogEditDialog({
 
           <div className="sticky bottom-0 -mx-6 -mb-6 flex flex-col-reverse gap-2 border-t border-border bg-card/95 px-6 py-4 sm:flex-row sm:justify-end">
             <button type="button" disabled={isSaving} onClick={onClose}>
-              Cancel
+              {t.logs.cancel}
             </button>
             <button type="submit" data-dialog-primary="true" disabled={isSaving}>
-              {isSaving ? 'Saving...' : 'Save changes'}
+              {isSaving ? t.logs.saving : t.logs.saveChanges}
             </button>
           </div>
         </form>

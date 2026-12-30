@@ -9,6 +9,7 @@ const databasePath = path.join(dataDirectory, 'data.sqlite')
 fs.mkdirSync(dataDirectory, { recursive: true })
 
 const db = new Database(databasePath)
+db.pragma('journal_mode = WAL')
 db.pragma('foreign_keys = ON')
 db.exec(fs.readFileSync(path.join(process.cwd(), 'lib/schema.sql'), 'utf8'))
 db.exec(`

@@ -4,9 +4,12 @@ import Image from 'next/image'
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, LoaderCircle, LockKeyhole } from 'lucide-react'
+import { LanguageSwitcher } from '@/components/sidebar'
+import { useLanguage } from '@/lib/i18n/context'
 
 export default function LoginPage() {
   const router = useRouter()
+  const { t } = useLanguage()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -24,9 +27,8 @@ export default function LoginPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
       })
-      const result = await response.json().catch(() => ({})) as { error?: string }
       if (!response.ok) {
-        setError(result.error ?? 'Could not sign in. Please try again.')
+        setError(t.login.signInError)
         return
       }
       const loginScreen = document.querySelector<HTMLElement>('[data-login-screen]')
@@ -53,7 +55,7 @@ export default function LoginPage() {
       setIsTransitioning(true)
       router.replace('/dashboard')
     } catch {
-      setError('Could not reach the server. Please try again.')
+      setError(t.login.serverError)
     } finally {
       setIsSubmitting(false)
     }
@@ -68,15 +70,15 @@ export default function LoginPage() {
           <Image src="/assets/wish.png" alt="" aria-hidden="true" width={48} height={48} className="size-12 object-contain" />
           <div>
             <p className="font-display text-lg font-semibold leading-none">Paimon's <span className="text-accent">Ledger</span></p>
-            <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Wish savings planner</p>
+            <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{t.login.brandSubtitle}</p>
           </div>
         </div>
 
         <div className="relative my-auto max-w-xl py-16">
-          <p className="eyebrow text-accent/80">A PERSONAL WISH PLANNER</p>
+          <p className="eyebrow text-accent/80">{t.login.eyebrow}</p>
           <h1 className="mt-5 font-display text-5xl font-semibold leading-[1.08] tracking-tight xl:text-6xl">
-            A place for<br />
-            <span className="text-accent">every wish.</span>
+            {t.login.headline}<br />
+            <span className="text-accent">{t.login.headlineAccent}</span>
           </h1>
           <div className="mt-10 flex items-center gap-5">
             <Image src="/assets/primogem.png" alt="" aria-hidden="true" width={68} height={68} className="size-[68px] object-contain drop-shadow-[0_0_20px_rgba(175,240,255,0.16)]" />
@@ -92,24 +94,27 @@ export default function LoginPage() {
             <Image src="/assets/wish.png" alt="" aria-hidden="true" width={44} height={44} className="size-11 object-contain" />
             <div>
               <p className="font-display text-lg font-semibold leading-none">Paimon's <span className="text-accent">Ledger</span></p>
-              <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Wish savings planner</p>
+              <p className="mt-2 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">{t.login.brandSubtitle}</p>
             </div>
           </div>
         </div>
 
         <div className="w-full max-w-[390px]">
+          <div className="mb-6 flex justify-end">
+            <LanguageSwitcher />
+          </div>
           <div className="mb-9 text-center lg:text-left">
             <div className="mb-6 hidden size-11 place-items-center rounded-xl border border-accent/20 bg-accent/10 text-accent lg:grid">
               <LockKeyhole className="size-5" />
             </div>
-            <p className="eyebrow">ACCOUNT ACCESS</p>
-            <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">Welcome back</h2>
-            <p className="mt-2 text-sm text-muted-foreground">Sign in to continue to your ledger.</p>
+            <p className="eyebrow">{t.login.accountAccess}</p>
+            <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight">{t.login.welcomeBack}</h2>
+            <p className="mt-2 text-sm text-muted-foreground">{t.login.description}</p>
           </div>
 
           <form onSubmit={signIn} className="space-y-5">
             <label className="block text-sm font-medium">
-              <span>Password</span>
+              <span>{t.login.password}</span>
               <input
                 autoFocus
                 autoComplete="current-password"
@@ -124,7 +129,7 @@ export default function LoginPage() {
             </label>
             {error && <p id="login-error" role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">{error}</p>}
             <button type="submit" disabled={isSubmitting || isTransitioning} className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-[transform,box-shadow,opacity] hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(239,175,255,0.18)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50">
-              {isSubmitting || isTransitioning ? <><LoaderCircle className="size-4 animate-spin" />Signing in...</> : <>Continue<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></>}
+              {isSubmitting || isTransitioning ? <><LoaderCircle className="size-4 animate-spin" />{t.login.signingIn}</> : <>{t.login.continue}<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" /></>}
             </button>
           </form>
         </div>

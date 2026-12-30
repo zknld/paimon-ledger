@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { AppDialog } from '@/components/app-dialog'
-import { formatDayFirstDate } from '@/lib/versions'
+import { interpolate, useLanguage } from '@/lib/i18n/context'
 import type { ParsedChangelog } from '@/lib/changelog'
 
 type ChangelogResponse = {
@@ -43,6 +43,7 @@ function getSectionBadgeClass(title: string) {
 }
 
 export function ChangelogDialogGate() {
+  const { t, formatDate } = useLanguage()
   const [changelog, setChangelog] = useState<ParsedChangelog | null>(null)
   const [isOpen, setIsOpen] = useState(false)
   const [isDismissing, setIsDismissing] = useState(false)
@@ -95,12 +96,12 @@ export function ChangelogDialogGate() {
       })
       if (!response.ok) {
         const result = await response.json().catch(() => null) as { error?: string } | null
-        setError(result?.error ?? 'Could not save your preference. Please try again.')
+        setError(t.dialogs.savePreferenceError)
         return
       }
       setIsOpen(false)
     } catch {
-      setError('Could not reach the server. Please try again.')
+      setError(t.dialogs.serverError)
     } finally {
       setIsDismissing(false)
     }
@@ -108,16 +109,16 @@ export function ChangelogDialogGate() {
 
   if (!isOpen || !changelog) return null
 
-  const formattedDate = changelog.date ? formatDayFirstDate(changelog.date) : null
+  const formattedDate = changelog.date ? formatDate(changelog.date, { dateStyle: 'medium' }) : null
 
   return (
-    <AppDialog ariaLabel={`What's new in version ${changelog.version}`} onClose={() => { void dismissUntilNextUpdate() }}>
+    <AppDialog ariaLabel={`${t.dialogs.whatsNew} · ${interpolate(t.dialogs.version, { version: changelog.version })}`} onClose={() => { void dismissUntilNextUpdate() }}>
       <div className="mx-auto my-auto w-full max-w-2xl rounded-2xl border border-border bg-card p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="eyebrow">What&apos;s new</p>
+            <p className="eyebrow">{t.dialogs.whatsNew}</p>
             <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-              <h2 className="font-display text-2xl font-bold tracking-tight">Version {changelog.version}</h2>
+              <h2 className="font-display text-2xl font-bold tracking-tight">{interpolate(t.dialogs.version, { version: changelog.version })}</h2>
               {formattedDate && (
                 <span className="rounded-full border border-border bg-muted/60 px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
                   {formattedDate}
@@ -129,7 +130,7 @@ export function ChangelogDialogGate() {
             type="button"
             disabled={isDismissing}
             onClick={() => { void dismissUntilNextUpdate() }}
-            aria-label="Close changelog"
+            aria-label={t.dialogs.closeChangelog}
             className="icon-button size-9 shrink-0 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <X className="size-4" />
@@ -141,7 +142,7 @@ export function ChangelogDialogGate() {
             <section className="rounded-xl border border-accent/25 bg-accent/5 p-4 sm:p-5">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-accent">
                 <Sparkles className="size-3.5" />
-                <span>Summary</span>
+                <span>{t.dialogs.summary}</span>
               </div>
               <div className="mt-2.5 min-w-0 space-y-2.5 break-words text-sm leading-relaxed text-foreground">
                 {changelog.summary.map((paragraph, index) => (
@@ -153,11 +154,17 @@ export function ChangelogDialogGate() {
 
           {changelog.sections.length > 0 && (
             <section className="min-w-0 space-y-4 border-t border-border/70 pt-5">
-              <p className="eyebrow">Technical changelog</p>
+              <p className="eyebrow">{t.dialogs.technicalChangelog}</p>
               {changelog.sections.map((section) => (
                 <div key={section.title} className="min-w-0 space-y-2.5">
                   <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${getSectionBadgeClass(section.title)}`}>
-                    {section.title}
+                    {section.title === 'Added' ? t.dialogs.added
+                      : section.title === 'Changed' ? t.dialogs.changed
+                        : section.title === 'Fixed' ? t.dialogs.fixed
+                          : section.title === 'Removed' ? t.dialogs.removed
+                            : section.title === 'Security' ? t.dialogs.security
+                              : section.title === 'Tests' ? t.dialogs.tests
+                                : section.title}
                   </span>
                   <ul className="min-w-0 list-disc space-y-2 break-words pl-4 text-sm leading-relaxed text-muted-foreground marker:text-accent/70">
                     {section.items.map((item, index) => (
@@ -184,7 +191,7 @@ export function ChangelogDialogGate() {
             onClick={() => { void dismissUntilNextUpdate() }}
             className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isDismissing ? 'Closing...' : 'Close'}
+            {isDismissing ? t.dialogs.closing : t.dialogs.close}
           </button>
         </div>
       </div>

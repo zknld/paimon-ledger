@@ -49,6 +49,9 @@ export function AppDialog({ ariaLabel, onClose, children }: AppDialogProps) {
         event.preventDefault()
         onClose()
       }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
       className="app-dialog"
     >
       {children}

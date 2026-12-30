@@ -1,5 +1,7 @@
 'use client'
 
+import { useLanguage } from '@/lib/i18n/context'
+
 type CharacterConstellationFieldsProps = {
   currentValue: string
   targetValue: string
@@ -15,6 +17,7 @@ export function CharacterConstellationFields({
   onTargetChange,
   compact = false,
 }: CharacterConstellationFieldsProps) {
+  const { t } = useLanguage()
   const hasCurrent = currentValue !== ''
   const currentNum = hasCurrent ? Number(currentValue) : -1
 
@@ -32,14 +35,14 @@ export function CharacterConstellationFields({
   return (
     <div className={`grid gap-3 ${compact ? 'grid-cols-2' : 'sm:grid-cols-2'}`}>
       <label className="field min-w-0">
-        <span>Current ownership</span>
+        <span>{t.characterFields.currentOwnership}</span>
         <select
           name="currentConstellations"
           value={currentValue}
           onChange={(event) => handleCurrentChange(event.target.value)}
           className="h-10 rounded-lg border border-border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
         >
-          <option value="">Not owned yet</option>
+          <option value="">{t.characterFields.notOwnedYet}</option>
           {Array.from({ length: 7 }, (_, value) => (
             <option key={value} value={value}>
               C{value}
@@ -48,7 +51,7 @@ export function CharacterConstellationFields({
         </select>
       </label>
       <label className="field min-w-0">
-        <span>Target constellation</span>
+        <span>{t.characterFields.targetConstellation}</span>
         <select
           name="constellations"
           value={targetValue}
@@ -60,7 +63,7 @@ export function CharacterConstellationFields({
             return (
               <option key={value} value={value} disabled={isInvalid}>
                 C{value}
-                {isInvalid ? ' (already owned)' : ''}
+                {isInvalid ? t.characterFields.alreadyOwned : ''}
               </option>
             )
           })}
@@ -68,7 +71,7 @@ export function CharacterConstellationFields({
       </label>
       {hasCurrent && currentNum === 6 && (
         <p className="col-span-2 text-[11px] font-medium text-amber-300">
-          Already at C6 — no additional copies needed.
+          {t.characterFields.atC6}
         </p>
       )}
     </div>
