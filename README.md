@@ -22,7 +22,7 @@ Paimon's Ledger is a self-hosted savings planner for Genshin Impact. Set charact
 > *More Metatron, less Phanes — give me servers and networks to manage, not code to write.*
 
 > [!NOTE]
-> **Repository and Docker image:** The project is hosted on [GitHub](https://github.com/zknld/paimon-ledger), with releases and the published container image on GitHub Container Registry at `ghcr.io/zknld/paimon-ledger`. The image package must be public for anonymous pulls; if it is private, authenticate to `ghcr.io` before starting Compose. This is a personal, non-production service and is not intended for general public use. If you cannot access the published image, use the separate `docker-compose.local.yaml` to build from the included `Dockerfile`.
+> **Repository and Docker image:** The source code is on [GitHub](https://github.com/zknld/paimon-ledger), and the container image is published on GitHub Container Registry at `ghcr.io/zknld/paimon-ledger`. To build locally instead, use `docker-compose.local.yaml`.
 
 ## What it does
 
