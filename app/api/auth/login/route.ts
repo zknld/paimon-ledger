@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
+import db from '@/lib/db'
 import {
   createSessionToken,
   getConfiguredAppPassword,
+  getSessionVersion,
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
   verifyAppPassword,
@@ -40,8 +42,43 @@ export async function POST(request: Request) {
       : NextResponse.json({ error: 'Invalid password.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } })
   }
 
-  const rawBody = await request.text().catch(() => '')
-  if (rawBody.length > 2048) {
+  let rawBody = ''
+  let bodyTooLarge = false
+  if (request.body) {
+    const reader = request.body.getReader()
+    const chunks: Uint8Array[] = []
+    let totalBytes = 0
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        totalBytes += value.byteLength
+        if (totalBytes > 2048) {
+          bodyTooLarge = true
+          await reader.cancel()
+          break
+        }
+        chunks.push(value)
+      }
+
+      if (!bodyTooLarge) {
+        const bytes = new Uint8Array(totalBytes)
+        let offset = 0
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+        rawBody = new TextDecoder().decode(bytes)
+      }
+    } catch {
+      rawBody = ''
+    } finally {
+      reader.releaseLock()
+    }
+  }
+
+  if (bodyTooLarge) {
     const failedAttempt = recordFailedLogin(clientKey)
     return failedAttempt.limited
       ? rateLimitedResponse(failedAttempt.retryAfterSeconds)
@@ -55,6 +92,9 @@ export async function POST(request: Request) {
     body = null
   }
   const candidate = typeof body?.password === 'string' ? body.password : ''
+  const rateLimitAfterBody = getLoginRateLimit(clientKey)
+  if (rateLimitAfterBody.limited) return rateLimitedResponse(rateLimitAfterBody.retryAfterSeconds)
+
   const valid = candidate.length <= 1024 && verifyAppPassword(candidate, configuredPassword)
 
   if (!valid) {
@@ -66,7 +106,7 @@ export async function POST(request: Request) {
 
   clearClientLoginAttempts(clientKey)
   const response = NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
-  response.cookies.set(SESSION_COOKIE_NAME, createSessionToken(), {
+  response.cookies.set(SESSION_COOKIE_NAME, createSessionToken(getSessionVersion(db)), {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',

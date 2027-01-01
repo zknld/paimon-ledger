@@ -10,6 +10,7 @@ Release notes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); v
 
 | Version | Date | Release notes |
 |:--|:--|:--|
+| [2.2.2](.changelog/2.2.2.md) | 2027-01-01 | Protect backup imports against CSRF, limit login bodies and close rate-limit races, and revoke sessions on logout |
 | [2.2.1](.changelog/2.2.1.md) | 2026-12-30 | GitHub repository and release links, GitHub update checks, and GHCR Compose image while retaining Forgejo image publishing |
 | [2.2.0](.changelog/2.2.0.md) | 2026-12-30 | Savings forecast and custom simulator, English/Spanish localization, SQLite WAL mode, 20 s polling, and dialog backdrop dismissal |
 | [2.1.0](.changelog/2.1.0.md) | 2026-12-28 | Security hardening, reliability fixes, UI polish, and redesigned Versions page with filters and collapsible version groups |

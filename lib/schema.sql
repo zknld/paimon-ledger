@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS app_metadata (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+INSERT OR IGNORE INTO app_metadata (key, value) VALUES ('auth_session_version', '0');
 
 CREATE TABLE IF NOT EXISTS auth_login_attempts (
   client_key TEXT PRIMARY KEY,

@@ -1,12 +1,16 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import type Database from 'better-sqlite3'
 
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30
 export const SESSION_COOKIE_NAME = process.env.NODE_ENV === 'production'
   ? '__Host-paimons-ledger-session'
   : 'paimons-ledger-session'
 
+const SESSION_VERSION_KEY = 'auth_session_version'
+const INITIAL_SESSION_VERSION = '0'
+const SESSION_VERSION_PATTERN = /^(?:0|[a-f0-9]{32})$/
 let cachedSessionSecret: Buffer | undefined
 let cachedConfiguredPasswordKey: { password: string; key: Buffer } | undefined
 const PASSWORD_KDF_SALT_CONTEXT = Buffer.from('paimons-ledger:password-kdf:v1:')
@@ -78,20 +82,48 @@ export function verifyAppPassword(candidate: string, configuredPassword: string)
   return timingSafeEqual(candidateDigest, expectedDigest)
 }
 
-export function createSessionToken() {
+export function getSessionVersion(database: Database.Database) {
+  const row = database.prepare('SELECT value FROM app_metadata WHERE key = ?').get(SESSION_VERSION_KEY) as { value: string } | undefined
+  if (!row || !SESSION_VERSION_PATTERN.test(row.value)) {
+    throw new Error('The persisted session version is invalid.')
+  }
+  return row.value
+}
+
+export function revokeAllSessions(database: Database.Database) {
+  const result = database.prepare(`
+    UPDATE app_metadata
+    SET value = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE key = ?
+  `).run(randomBytes(16).toString('hex'), SESSION_VERSION_KEY)
+  if (result.changes !== 1) throw new Error('The persisted session version is unavailable.')
+}
+
+export function createSessionToken(sessionVersion: string) {
+  if (!SESSION_VERSION_PATTERN.test(sessionVersion)) throw new Error('The persisted session version is invalid.')
+
   const passwordStamp = passwordVersion()
   if (!passwordStamp) throw new Error('APP_PASSWORD is not configured.')
 
   const issuedAt = Math.floor(Date.now() / 1000)
-  const payload = `${issuedAt}.${passwordStamp}.${randomBytes(16).toString('hex')}`
+  const payload = `${issuedAt}.${passwordStamp}.${sessionVersion}.${randomBytes(16).toString('hex')}`
   return `${payload}.${sign(payload)}`
 }
 
-export function verifySessionToken(token: string | undefined) {
+export function verifySessionToken(token: string | undefined, currentSessionVersion: string) {
   if (!token) return false
 
-  const [issuedAtText, passwordStamp, nonce, signature, ...extra] = token.split('.')
-  if (!issuedAtText || !passwordStamp || !nonce || !signature || extra.length > 0) return false
+  const parts = token.split('.')
+  const isLegacyToken = parts.length === 4
+  if (!isLegacyToken && parts.length !== 5) return false
+
+  const issuedAtText = parts[0]
+  const passwordStamp = parts[1]
+  const sessionVersion = isLegacyToken ? INITIAL_SESSION_VERSION : parts[2]
+  const nonce = isLegacyToken ? parts[2] : parts[3]
+  const signature = isLegacyToken ? parts[3] : parts[4]
+  if (!issuedAtText || !passwordStamp || !sessionVersion || !nonce || !signature) return false
+  if (!SESSION_VERSION_PATTERN.test(currentSessionVersion) || !SESSION_VERSION_PATTERN.test(sessionVersion)) return false
   if (!/^\d+$/.test(issuedAtText) || !/^[a-f0-9]{32}$/.test(nonce)) return false
 
   const issuedAt = Number(issuedAtText)
@@ -101,6 +133,8 @@ export function verifySessionToken(token: string | undefined) {
   const currentPasswordStamp = passwordVersion()
   if (!currentPasswordStamp || !safeEqual(passwordStamp, currentPasswordStamp)) return false
 
-  const payload = `${issuedAtText}.${passwordStamp}.${nonce}`
-  return safeEqual(signature, sign(payload))
+  const payload = isLegacyToken
+    ? `${issuedAtText}.${passwordStamp}.${nonce}`
+    : `${issuedAtText}.${passwordStamp}.${sessionVersion}.${nonce}`
+  return safeEqual(signature, sign(payload)) && sessionVersion === currentSessionVersion
 }

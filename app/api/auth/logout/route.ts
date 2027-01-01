@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server'
-import { SESSION_COOKIE_NAME } from '@/lib/auth-session'
+import db from '@/lib/db'
+import { revokeAllSessions, SESSION_COOKIE_NAME } from '@/lib/auth-session'
+
+export const runtime = 'nodejs'
 
 export async function POST() {
+  revokeAllSessions(db)
   const response = NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
   response.cookies.set(SESSION_COOKIE_NAME, '', {
     httpOnly: true,

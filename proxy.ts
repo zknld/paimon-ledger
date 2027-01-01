@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getConfiguredAppPassword, SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/auth-session'
+import db from '@/lib/db'
+import { getConfiguredAppPassword, getSessionVersion, SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/auth-session'
 
 const PUBLIC_PATHS = new Set([
   '/login',
@@ -31,7 +32,7 @@ export function proxy(request: NextRequest) {
   }
 
   const session = request.cookies.get(SESSION_COOKIE_NAME)?.value
-  if (verifySessionToken(session)) return NextResponse.next()
+  if (session && verifySessionToken(session, getSessionVersion(db))) return NextResponse.next()
 
   if (pathname.startsWith('/api/')) {
     return NextResponse.json({ error: 'Authentication required.' }, { status: 401 })

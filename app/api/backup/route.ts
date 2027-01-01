@@ -82,6 +82,16 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const contentType = request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+  if (contentType !== 'application/json') {
+    return NextResponse.json({ error: 'The backup payload must use application/json.' }, { status: 415, headers: NO_STORE_HEADERS })
+  }
+
+  const origin = request.headers.get('origin')
+  if (origin !== null && origin !== new URL(request.url).origin) {
+    return NextResponse.json({ error: 'The request origin is not allowed.' }, { status: 403, headers: NO_STORE_HEADERS })
+  }
+
   const contentLength = Number(request.headers.get('content-length') ?? 0)
   if (Number.isFinite(contentLength) && contentLength > MAX_BACKUP_BYTES) {
     return NextResponse.json({ error: 'The backup file is too large (maximum 10 MB).' }, { status: 413, headers: NO_STORE_HEADERS })
